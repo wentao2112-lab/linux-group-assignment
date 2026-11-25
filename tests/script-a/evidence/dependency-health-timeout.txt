@@ -1,0 +1,58 @@
+[1/4] 读取部署前服务状态...
+[2/4] 构建 Compose 服务...
+time="2026-11-25T10:56:20+08:00" level=warning msg="Docker Compose is configured to build using Bake, but buildx isn't installed"
+#0 building with "default" instance using docker driver
+
+#1 [web internal] load build definition from Dockerfile
+#1 transferring dockerfile: 229B done
+#1 DONE 0.0s
+
+#2 [web internal] load metadata for docker.io/library/nginx:latest
+#2 DONE 0.0s
+
+#3 [web internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [web 1/4] FROM docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82
+#4 resolve docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82 0.0s done
+#4 DONE 0.0s
+
+#5 [web internal] load build context
+#5 transferring context: 31B done
+#5 DONE 0.0s
+
+#6 [web 2/4] RUN if [ "0" = "1" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi
+#6 CACHED
+
+#7 [web 3/4] COPY server.sh /server.sh
+#7 CACHED
+
+#8 [web 4/4] RUN chmod 755 /server.sh
+#8 CACHED
+
+#9 [web] exporting to image
+#9 exporting layers done
+#9 exporting manifest sha256:4114cf392f3f6c5844b4372bf0caf49d68ce67dee156a929ad70b4dd4d1e251d done
+#9 exporting config sha256:fca9bcd5bef37568b4223375839a928a65859a05126a6c4f2b717186d9a9c5fd done
+#9 exporting attestation manifest sha256:2c47057dc84cb206dd391c2902f0d4b9859e2c15606e1cb0d1cc48f6d4465e03 0.0s done
+#9 exporting manifest list sha256:7f8e7b2215230515a38d2bb37b83242a209045d13265fa46add130ba145b2c91 done
+#9 naming to docker.io/library/p03-script-a-fixture:local done
+#9 unpacking to docker.io/library/p03-script-a-fixture:local 0.0s done
+#9 DONE 0.1s
+
+#10 [web] resolving provenance for metadata file
+#10 DONE 0.0s
+ web  Built
+[3/4] 启动服务（--no-recreate）...
+ Container p03-script-a-web-1  Running
+ Container p03-script-a-db-1  Starting
+ Container p03-script-a-worker-1  Starting
+ Container p03-script-a-worker-1  Started
+ Container p03-script-a-db-1  Started
+ Container p03-script-a-db-1  Waiting
+ Container p03-script-a-db-1  Healthy
+[4/4] 等待服务 healthy 并生成报告...
+健康检查失败：在 5s 内超时。
+部署失败：健康检查阶段失败（退出码 1）。
+回滚完成；部署前运行中的容器未停止，数据卷和已有报告未删除。

@@ -1,0 +1,1977 @@
+diff --git a/.env.example b/.env.example
+new file mode 100644
+index 0000000..d6b664f
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,15 @@
++# Script A baseline configuration. Copy through ./init.sh; do not commit .env.
++COMPOSE_PROJECT_NAME=linux-group-assignment
++COMPOSE_FILE=compose.yml
++DEPLOY_SERVICES=web
++HEALTH_SERVICES=web
++ANALYZE_SCRIPT=analyze.sh
++CHECK_SCRIPT=check.sh
++LOG_PATH=data/logs/access.log
++TOP_N=10
++REPORT_DIR=out
++ACCESS_HOST=127.0.0.1
++ACCESS_PORT=8080
++HEALTH_TIMEOUT_SECONDS=60
++HEALTH_INTERVAL_SECONDS=2
++DB_PASSWORD=replace-me
+diff --git a/GIT_DELIVERY.md b/GIT_DELIVERY.md
+new file mode 100644
+index 0000000..7cc53c7
+--- /dev/null
++++ b/GIT_DELIVERY.md
+@@ -0,0 +1,17 @@
++# GitHub 交付记录
++
++- 仓库：`https://github.com/wentao2112-lab/linux-group-assignment`
++- Issue：`https://github.com/wentao2112-lab/linux-group-assignment/issues/1`
++- 本地分支：`feature/script-a`
++- 目标分支：`main`
++- 提交记录：
++  - `feat(script-a): complete M1 M5 and Makefile delivery`
++  - `fix(script-a): place evidence in delivery tree`
++  - `docs(script-a): record final change set`
++  - `docs(script-a): record GitHub delivery links`
++- Push：已成功推送 `feature/script-a` 到 `origin`，未 push main，未 force push。
++- Pull Request：[#6](https://github.com/wentao2112-lab/linux-group-assignment/pull/6)，状态 OPEN，目标 `main`，来源 `feature/script-a`。
++- Issue 关联：PR 描述使用 `Refs #1`；Issue #1 当前 OPEN，未自动关闭。
++- 合并状态：PR 尚未合并；本轮未执行合并。
++
++未授权操作：不 force push、不修改 main、不合并 PR、不关闭其他成员 Issue。
+diff --git a/INTERFACES.md b/INTERFACES.md
+new file mode 100644
+index 0000000..1968907
+--- /dev/null
++++ b/INTERFACES.md
+@@ -0,0 +1,44 @@
++# Script A 正式接口与基准约定
++
++以下为 Script A 当前可独立运行的接口。尚未取得团队确认的名称标记为 Script A 基准约定，不冒充团队最终约定。
++
++## 正式配置模板
++
++`.env.example` 至少包含：
++
++`COMPOSE_PROJECT_NAME`、`COMPOSE_FILE`、`DEPLOY_SERVICES`、`HEALTH_SERVICES`、`ANALYZE_SCRIPT`、`CHECK_SCRIPT`、`LOG_PATH`、`TOP_N`、`REPORT_DIR`、`ACCESS_HOST`、`ACCESS_PORT`、`HEALTH_TIMEOUT_SECONDS`、`HEALTH_INTERVAL_SECONDS` 和需要随机生成的 `*_PASSWORD` 变量。
++
++`init.sh` 读取同目录模板，创建 `data/logs`、`out`、`conf`，为 `*_PASSWORD` 生成本地随机值并写入 `.env`。真实 `.env` 不提交。
++
++## deploy.sh
++
++```text
++./deploy.sh [--help]
++```
++
++执行 Compose build → `up -d --no-recreate` → 等待 `HEALTH_SERVICES` healthy →
++
++```text
++ANALYZE_SCRIPT --log LOG_PATH --top TOP_N --out <temporary-directory>
++```
++
++成功后发布 `REPORT_DIR/report.md` 和 `REPORT_DIR/summary.csv`。
++
++`.env` 只作为默认配置；调用环境中的同名变量优先。配置值按数据解析，不 `source`、`eval` 或执行命令替换。
++
++## Makefile
++
++- `make build`：显式使用 `-f COMPOSE_FILE`，仅构建 `DEPLOY_SERVICES`。
++- `make up`：显式使用 `-f COMPOSE_FILE`，执行 `up -d --no-recreate DEPLOY_SERVICES`。
++- `make check`：调用 `CHECK_SCRIPT`，并传递项目名和 Compose 文件配置。
++- `make report`：调用 `ANALYZE_SCRIPT --log --top --out`。
++
++相对路径相对于 Makefile/脚本目录解析；绝对路径保持不变。
++
++## 回滚边界
++
++部署前后通过指定 Compose 项目的 `ps -aq` 追踪完整项目容器，因此覆盖 `depends_on` 自动启动的依赖。回滚只移除本次新增容器，或停止本次启动但部署前原本停止的容器；部署前运行中的容器不停止。状态读取失败时不猜测清理。不会删除卷、报告、日志或数据库数据，也不调用 `down -v` 或全局 Docker 清理。
++
++## 独立 fixture 映射
++
++`tests/script-a/` 使用 `compose.yaml`、服务 `web worker` 和自动依赖 `db`；端口变量为 `ACCESS_PORT`，日志为 `data/access.log`，`TOP_N=3` 仅为小型 fixture 测试值。它的 `P02_*` 变量只用于故障注入，不进入正式 `.env.example`。
+diff --git a/Makefile b/Makefile
+new file mode 100644
+index 0000000..a3df7bf
+--- /dev/null
++++ b/Makefile
+@@ -0,0 +1,57 @@
++.PHONY: build up check report
++
++SHELL := /bin/bash
++ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
++ENV_FILE := $(ROOT).env
++
++# Read simple KEY=VALUE entries without executing .env as shell code. Shell
++# environment variables are imported by make and therefore take priority via
++# the ?= assignments below.
++define env_value
++$(shell if [ -f "$(ENV_FILE)" ]; then awk -F= -v key="$(1)" '$$1 == key { value=$$0; sub(/^[^=]*=/, "", value); if (value ~ /^".*"$$/) { sub(/^"/, "", value); sub(/"$$/, "", value) } else if (value ~ /^'"'"'.*'"'"'$$/) { sub(/^'"'"'/, "", value); sub(/'"'"'$$/, "", value) } print value; exit }' "$(ENV_FILE)"; fi)
++endef
++
++COMPOSE_PROJECT_NAME ?= $(call env_value,COMPOSE_PROJECT_NAME)
++COMPOSE_FILE ?= $(call env_value,COMPOSE_FILE)
++DEPLOY_SERVICES ?= $(call env_value,DEPLOY_SERVICES)
++ANALYZE_SCRIPT ?= $(call env_value,ANALYZE_SCRIPT)
++CHECK_SCRIPT ?= $(call env_value,CHECK_SCRIPT)
++LOG_PATH ?= $(call env_value,LOG_PATH)
++TOP_N ?= $(call env_value,TOP_N)
++REPORT_DIR ?= $(call env_value,REPORT_DIR)
++
++path_value = $(if $(filter /%,$(1)),$(1),$(ROOT)$(1))
++COMPOSE_FILE_PATH := $(call path_value,$(COMPOSE_FILE))
++ANALYZE_SCRIPT_PATH := $(call path_value,$(ANALYZE_SCRIPT))
++CHECK_SCRIPT_PATH := $(call path_value,$(CHECK_SCRIPT))
++LOG_PATH_VALUE := $(call path_value,$(LOG_PATH))
++REPORT_DIR_PATH := $(call path_value,$(REPORT_DIR))
++
++export COMPOSE_PROJECT_NAME COMPOSE_FILE DEPLOY_SERVICES ANALYZE_SCRIPT CHECK_SCRIPT LOG_PATH TOP_N REPORT_DIR
++
++define require_make_value
++@[ -n "$($(1))" ] || { echo "缺少配置: $(1)" >&2; exit 2; }
++endef
++
++build:
++	$(call require_make_value,COMPOSE_PROJECT_NAME)
++	$(call require_make_value,COMPOSE_FILE)
++	$(call require_make_value,DEPLOY_SERVICES)
++	cd "$(ROOT)" && docker compose --project-name "$(COMPOSE_PROJECT_NAME)" --project-directory "$(ROOT)" -f "$(COMPOSE_FILE_PATH)" build $(DEPLOY_SERVICES)
++
++up:
++	$(call require_make_value,COMPOSE_PROJECT_NAME)
++	$(call require_make_value,COMPOSE_FILE)
++	$(call require_make_value,DEPLOY_SERVICES)
++	cd "$(ROOT)" && docker compose --project-name "$(COMPOSE_PROJECT_NAME)" --project-directory "$(ROOT)" -f "$(COMPOSE_FILE_PATH)" up -d --no-recreate $(DEPLOY_SERVICES)
++
++check:
++	$(call require_make_value,CHECK_SCRIPT)
++	cd "$(ROOT)" && COMPOSE_PROJECT_NAME="$(COMPOSE_PROJECT_NAME)" COMPOSE_FILE="$(COMPOSE_FILE)" bash "$(CHECK_SCRIPT_PATH)"
++
++report:
++	$(call require_make_value,ANALYZE_SCRIPT)
++	$(call require_make_value,LOG_PATH)
++	$(call require_make_value,TOP_N)
++	$(call require_make_value,REPORT_DIR)
++	cd "$(ROOT)" && bash "$(ANALYZE_SCRIPT_PATH)" --log "$(LOG_PATH_VALUE)" --top "$(TOP_N)" --out "$(REPORT_DIR_PATH)"
+diff --git a/README.md b/README.md
+index 5fecdc1..3618125 100644
+--- a/README.md
++++ b/README.md
+@@ -1 +1,18 @@
+-# linux-group-assignment
+\ No newline at end of file
++# Script A — M1 / M5
++
++正式个人成果：
++
++- `init.sh`：创建运行目录并从 `.env.example` 生成本地 `.env`。
++- `deploy.sh`：执行 Compose build、非破坏性 `up --no-recreate`、healthy 等待、分析及报告发布，并在失败时只回滚本次项目范围内新增或启动的容器。
++- `Makefile`：提供 `build`、`up`、`check`、`report` 四个目标。
++
++开始使用：
++
++```bash
++./init.sh
++./deploy.sh
++```
++
++`.env` 仅作为本机配置，不提交真实密码或其他凭据。外部环境变量优先于 `.env` 默认值；配置文件按数据解析，不执行其中的 Shell 代码。
++
++`tests/script-a/` 是与正式业务模块隔离的独立真实 Docker fixture，仅用于 Script A 验收，不代表其他成员的正式模块。当前回滚策略适用于同一 Compose 项目内无并发部署修改的场景；普通重复部署使用 `--no-recreate`，不会自动替换已有容器镜像版本。
+diff --git a/SCREENSHOTS.md b/SCREENSHOTS.md
+new file mode 100644
+index 0000000..be68007
+--- /dev/null
++++ b/SCREENSHOTS.md
+@@ -0,0 +1,110 @@
++# 最终验收截图操作说明
++
++截图前进入准确目录：
++
++```bash
++cd /home/sfc/projects/unix-final/linux-group-assignment/tests/script-a
++```
++
++当前独立环境已保持 `p03-script-a` 的 web、worker、db healthy。不要在截图前执行清理命令，不要显示 `.env` 内容。
++
++## 图 1：init.sh 初始化与目录
++
++使用隔离临时副本，避免改变最终运行环境：
++
++```bash
++shot=/tmp/script-a-init-shot
++rm -rf "$shot"
++cp -a /home/sfc/projects/unix-final/linux-group-assignment/tests/script-a/. "$shot/"
++rm -f "$shot/.env"
++(cd "$shot" && ./init.sh && find data out conf -maxdepth 1 -type d -print && stat -c '%a %n' .env)
++```
++
++预期：初始化完成，目录存在，`.env` 权限为 600。
++
++## 图 2：重复初始化
++
++```bash
++./init.sh
++stat -c '%a %n' .env
++```
++
++预期：输出 `.env 已存在，跳过`，权限保持 600。
++
++## 图 3：帮助、非法参数与退出码
++
++```bash
++./init.sh --help
++set +e; ./init.sh --invalid; rc=$?; set -e; printf 'invalid_rc=%s\n' "$rc"
++```
++
++预期：帮助信息完整，非法参数返回非零。
++
++## 图 4：最终成功部署和耗时
++
++```bash
++./deploy.sh
++cat evidence/final-deployment-duration.txt
++```
++
++预期：输出 `部署成功`、访问地址和 `final_deployment_elapsed_seconds=1.81` 附近的实测值。
++
++## 图 5：容器 healthy
++
++```bash
++docker compose --project-name p03-script-a --project-directory "$PWD" -f compose.yaml ps
++```
++
++预期：web、worker、db 均为 `Up ... (healthy)`。
++
++## 图 6：HTTP 实际访问
++
++```bash
++curl --fail http://127.0.0.1:18082/
++curl --fail http://127.0.0.1:18082/healthz
++```
++
++预期：分别看到 `LogOps P02 fixture` 和 `healthy`。
++
++## 图 7：报告和 CSV
++
++```bash
++sed -n '1,80p' reports/report.md
++cat reports/summary.csv
++```
++
++预期：报告存在，CSV 包含 `total_records` 和 `top_n`。
++
++## 图 8：依赖失败回滚与数据保护证据
++
++```bash
++sed -n '1,120p' evidence/dependency-analysis-failure.txt
++sed -n '1,120p' evidence/dependency-health-timeout.txt
++sed -n '1,80p' evidence/final-compose-ps.txt
++```
++
++预期：失败日志包含回滚完成；最终状态显示既有项目 healthy，报告仍存在。
++
++## 图 9：Makefile 四目标和非默认 Compose 文件
++
++```bash
++COMPOSE_FILE=compose.alt.yaml make build
++COMPOSE_FILE=compose.alt.yaml make up
++COMPOSE_FILE=compose.alt.yaml make check
++make report
++```
++
++预期：四个目标均成功，build/up 命令中显示 `-f .../compose.alt.yaml`。
++
++## 图 10：ShellCheck
++
++```bash
++cd /home/sfc/projects/unix-final/linux-group-assignment
++shellcheck init.sh deploy.sh tests/script-a/check.sh
++```
++
++预期：无告警输出。
++
++## 图 11：GitHub 正式交付
++
++打开 `GIT_DELIVERY.md` 中记录的 PR URL，截图应包含 PR 标题、`feature/script-a -> main`、测试摘要和 `Refs #1`。PR 创建不等于合并，禁止截图表述为已合并。
+diff --git a/SUMMARY.md b/SUMMARY.md
+new file mode 100644
+index 0000000..4a89711
+--- /dev/null
++++ b/SUMMARY.md
+@@ -0,0 +1,25 @@
++# P03 + P04 Script A 最终摘要
++
++本轮合并完成 Script A 的 P03/P04 收尾：
++
++- M1：`init.sh` 初始化、幂等提示和随机密码模板生成。
++- M5：`deploy.sh` 的 Compose 部署、healthy 等待、分析和非破坏性回滚。
++- 选做⑤：`Makefile` 的 `build`、`up`、`check`、`report`。
++- 公共配置模板：`.env.example`。
++- 独立真实 fixture：`tests/script-a/`，其中 `web` 通过 `depends_on` 自动启动 `db`，不代表其他成员正式模块。
++
++## 本轮修复
++
++- Makefile 显式传递 `-f COMPOSE_FILE`，并与 deploy.sh 使用一致的项目名、服务范围和相对/绝对路径规则。
++- Makefile 的 build/up 只处理 `DEPLOY_SERVICES`，保留 check/report 业务接口并传播失败码。
++- 外部环境变量优先于 `.env` 默认值；`.env` 只按 KEY=VALUE 解析，不执行 Shell 代码。
++- 回滚状态改为追踪完整 Compose 项目范围，覆盖 `depends_on` 自动启动的容器。
++- 报告发布恢复失败时保留备份和临时发布目录，不删除唯一有效备份。
++
++## 最终实测
++
++最终正常部署耗时为 **1.81 秒**，使用本机已有的 `nginx:latest` 基础镜像和本地构建的 `p03-script-a-fixture:local`。环境为 Ubuntu 24.04.3 LTS、Docker Client/Server 29.1.3、Docker Compose v2；未冒充 Ubuntu 22.04 / Docker 24 结果。
++
++依赖新容器清理、原本停止依赖恢复、外部配置覆盖、非默认 Compose 文件和 Makefile 四目标均已真实执行。P02 未受影响的历史测试结果直接继承，未重复执行。
++
++当前回滚策略适用于同一 Compose 项目无并发部署修改的场景。`--no-recreate` 不会在普通重复部署中自动替换已有容器镜像版本。
+diff --git a/TEST_RESULTS.md b/TEST_RESULTS.md
+new file mode 100644
+index 0000000..b67c292
+--- /dev/null
++++ b/TEST_RESULTS.md
+@@ -0,0 +1,34 @@
++# P03 + P04 Script A 测试结果
++
++## 本轮环境
++
++| 项目 | 实际值 |
++|---|---|
++| OS | Ubuntu 24.04.3 LTS |
++| Docker Client / Server | 29.1.3 / 29.1.3 |
++| Fixture project | `p03-script-a` |
++| HTTP | `http://127.0.0.1:18082` |
++| 基础镜像 | 本机已有 `nginx:latest` |
++| fixture 镜像 | 本地构建 `p03-script-a-fixture:local` |
++| 最终成功部署耗时 | 1.81 秒 |
++
++## 受影响功能验收
++
++- Bash 语法、ShellCheck：通过，无告警。
++- `init.sh` 与 `.env.example`：生成配置成功；Compose config 检查通过。
++- 正常部署：`web`、`worker`、自动依赖 `db` 均为 healthy；HTTP、报告生成通过。
++- Makefile 使用非默认 `compose.alt.yaml` 实际执行 `build`、`up`、`check`、`report`，四目标通过；build/up 只使用 `DEPLOY_SERVICES=web worker`，db 由 Compose `depends_on` 自动启动。
++- 外部配置优先级：外部 `COMPOSE_PROJECT_NAME` 和 `P02_BUILD_FAIL=1` 覆盖 `.env`，构建按外部值失败，返回码 1，override 项目没有留下容器。
++- 新容器回滚：独立项目中分析失败后，自动启动的 db、web、worker 全部清理；既有 `p03-script-a` 项目仍 healthy，报告保持不变。
++- 停止依赖恢复：web 预先运行、db/worker 预先停止；健康超时后 web 仍运行，db/worker 恢复停止，报告保留。
++- 最终正常部署：成功，最终耗时 1.81 秒；`make check` 和 HTTP health 通过。
++
++真实终端输出保存在 `tests/script-a/evidence/`，包括外部变量失败、依赖分析失败、依赖健康超时、最终容器状态、HTTP、报告和耗时。
++
++## 继承的 P02 结果
++
++P02 已通过的 init 幂等、重复部署、构建失败、基础健康回滚、分析失败、报告/持久化保护等未受本轮修改影响的结果直接继承；未重复执行。P02 历史完整部署耗时为 7.21 秒，本轮最终修复后的独立依赖 fixture 部署耗时为 1.81 秒。
++
++## 测试环境限制
++
++测试使用本机已有 `nginx:latest`，未虚构冷启动下载；未声称完成课程指定 Ubuntu 22.04 / Docker 24 验收。一次独立测试项目初始复用 18082 端口导致启动失败，Script A 正确回滚；随后改用 18083 完成依赖分析失败测试。无关容器、镜像标签、数据卷和既有实验文件未被清理。
+diff --git a/deploy.sh b/deploy.sh
+new file mode 100755
+index 0000000..ea3989d
+--- /dev/null
++++ b/deploy.sh
+@@ -0,0 +1,385 @@
++#!/usr/bin/env bash
++set -Eeuo pipefail
++IFS=$'\n\t'
++
++SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
++ENV_FILE="$SCRIPT_DIR/.env"
++
++usage() {
++    cat <<'EOF'
++用法: ./deploy.sh [--help]
++
++按 Compose 配置执行 build → up --no-recreate → 等待指定服务 healthy →
++调用 analyze.sh --log --top --out，并在失败时只清理本次新增容器。
++正式报告为 report.md 和 summary.csv。
++EOF
++}
++
++fail() {
++    local message=$1
++    local code=${2:-1}
++    printf '错误: %s\n' "$message" >&2
++    exit "$code"
++}
++
++while (($# > 0)); do
++    case "$1" in
++        --help|-h)
++            usage
++            exit 0
++            ;;
++        *)
++            usage >&2
++            fail "不支持的参数: $1" 2
++            ;;
++    esac
++done
++
++[[ -f "$ENV_FILE" ]] || fail "找不到 .env，请先运行 $SCRIPT_DIR/init.sh" 1
++
++# 只接受 KEY=VALUE 配置，不执行 .env 中的命令替换、函数或其他 Bash 代码。
++load_env() {
++    local line trimmed key value
++    while IFS= read -r line || [[ -n "$line" ]]; do
++        trimmed="${line#"${line%%[![:space:]]*}"}"
++        [[ -z "$trimmed" || "${trimmed:0:1}" == '#' ]] && continue
++        if [[ ! "$trimmed" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
++            fail ".env 包含不支持的配置行: $line" 2
++        fi
++        key=${BASH_REMATCH[1]}
++        value=${BASH_REMATCH[2]}
++        if [[ "$value" == \"* ]]; then
++            [[ "$value" == *\" ]] || fail ".env 中的双引号值未闭合: $key" 2
++            value=${value:1:${#value}-2}
++        elif [[ "$value" == \'* ]]; then
++            [[ "$value" == *\' ]] || fail ".env 中的单引号值未闭合: $key" 2
++            value=${value:1:${#value}-2}
++        fi
++        # Shell-provided values have priority over .env defaults. The file is
++        # still parsed as data and is never sourced or evaluated.
++        if [[ -v "$key" ]]; then
++            continue
++        fi
++        printf -v "$key" '%s' "$value"
++        # shellcheck disable=SC2163
++        export "$key"
++    done < "$ENV_FILE"
++}
++
++load_env
++
++require_value() {
++    local name=$1
++    [[ -n ${!name:-} ]] || fail "缺少必需配置: $name" 2
++}
++
++if ! command -v docker >/dev/null 2>&1; then
++    fail '缺少依赖: Docker' 1
++fi
++compose_version=''
++if ! compose_version=$(docker compose version --short 2>/dev/null); then
++    fail '缺少依赖: Docker Compose v2（需要 docker compose）' 1
++fi
++if [[ ! "$compose_version" =~ ^v?([0-9]+)\. ]]; then
++    fail "无法识别 Docker Compose 主版本: $compose_version" 1
++fi
++compose_major=${BASH_REMATCH[1]}
++if ((compose_major < 2)); then
++    fail "Docker Compose 主版本必须为 2 或更高，当前为: $compose_version" 1
++fi
++
++resolve_path() {
++    local value=$1
++    if [[ "$value" = /* ]]; then
++        printf '%s\n' "$value"
++    else
++        printf '%s/%s\n' "$SCRIPT_DIR" "$value"
++    fi
++}
++
++require_value COMPOSE_PROJECT_NAME
++require_value COMPOSE_FILE
++require_value DEPLOY_SERVICES
++require_value ANALYZE_SCRIPT
++require_value LOG_PATH
++require_value TOP_N
++require_value REPORT_DIR
++require_value ACCESS_PORT
++
++resolved_compose_file=$(resolve_path "$COMPOSE_FILE")
++resolved_analyze_script=$(resolve_path "$ANALYZE_SCRIPT")
++resolved_log_path=$(resolve_path "$LOG_PATH")
++resolved_report_dir=$(resolve_path "$REPORT_DIR")
++health_timeout=${HEALTH_TIMEOUT_SECONDS:-60}
++health_interval=${HEALTH_INTERVAL_SECONDS:-2}
++access_host=${ACCESS_HOST:-127.0.0.1}
++access_scheme=${ACCESS_SCHEME:-http}
++health_services_value=${HEALTH_SERVICES:-$DEPLOY_SERVICES}
++
++[[ -f "$resolved_compose_file" ]] || fail "找不到 Compose 文件: $resolved_compose_file" 1
++[[ -f "$resolved_analyze_script" ]] || fail "找不到分析脚本: $resolved_analyze_script" 1
++[[ "$health_timeout" =~ ^[1-9][0-9]*$ ]] || fail 'HEALTH_TIMEOUT_SECONDS 必须是正整数' 2
++[[ "$health_interval" =~ ^[1-9][0-9]*$ ]] || fail 'HEALTH_INTERVAL_SECONDS 必须是正整数' 2
++[[ "$TOP_N" =~ ^[1-9][0-9]*$ ]] || fail 'TOP_N 必须是正整数' 2
++[[ "$ACCESS_PORT" =~ ^[0-9]+$ ]] || fail 'ACCESS_PORT 必须是数字' 2
++
++IFS=' ' read -r -a deploy_services <<< "$DEPLOY_SERVICES"
++IFS=' ' read -r -a health_services <<< "$health_services_value"
++(( ${#deploy_services[@]} > 0 )) || fail 'DEPLOY_SERVICES 不能为空' 2
++(( ${#health_services[@]} > 0 )) || fail 'HEALTH_SERVICES 不能为空' 2
++for service in "${deploy_services[@]}" "${health_services[@]}"; do
++    [[ "$service" =~ ^[A-Za-z0-9_.-]+$ ]] || fail "服务名包含不支持的字符: $service" 2
++done
++
++cd -- "$SCRIPT_DIR"
++compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --project-directory "$SCRIPT_DIR" -f "$resolved_compose_file")
++
++declare -A before_containers=()
++declare -A before_running=()
++declare -A new_containers=()
++declare -A started_existing=()
++state_discovery_failed=0
++
++snapshot_before() {
++    local ids id full_id running
++    # Query the complete Compose project, not only requested services. This
++    # includes containers started automatically through depends_on.
++    ids=$("${compose[@]}" ps -aq) || {
++        printf '部署失败：无法读取部署前 Compose 项目容器列表。\n' >&2
++        return 1
++    }
++    while IFS= read -r id; do
++        [[ -n "$id" ]] || continue
++        full_id=$(docker inspect --format '{{.Id}}' "$id") || {
++            printf '部署失败：无法读取部署前容器 ID (%s)。\n' "$id" >&2
++            return 1
++        }
++        running=$(docker inspect --format '{{.State.Running}}' "$id") || {
++            printf '部署失败：无法读取部署前容器状态 (%s)。\n' "$id" >&2
++            return 1
++        }
++        before_containers["$full_id"]=$id
++        before_running["$full_id"]=$running
++    done <<< "$ids"
++}
++
++collect_after() {
++    local ids id full_id running
++    new_containers=()
++    started_existing=()
++    ids=$("${compose[@]}" ps -aq) || {
++        printf '无法读取部署后 Compose 项目容器列表。\n' >&2
++        return 1
++    }
++    while IFS= read -r id; do
++        [[ -n "$id" ]] || continue
++        full_id=$(docker inspect --format '{{.Id}}' "$id") || {
++            printf '无法读取部署后容器 ID (%s)。\n' "$id" >&2
++            return 1
++        }
++        running=$(docker inspect --format '{{.State.Running}}' "$id") || {
++            printf '无法读取部署后容器状态 (%s)。\n' "$id" >&2
++            return 1
++        }
++        if [[ ${before_containers[$full_id]+set} != set ]]; then
++            new_containers["$full_id"]=$id
++        elif [[ ${before_running[$full_id]} == false && "$running" == true ]]; then
++            started_existing["$full_id"]=$id
++        fi
++    done <<< "$ids"
++}
++
++rollback() {
++    local failed=0 full_id id running
++    if ((state_discovery_failed != 0)); then
++        printf '回滚失败：无法完整读取部署后容器状态，未执行不安全的猜测性清理。\n' >&2
++        return 1
++    fi
++
++    for full_id in "${!new_containers[@]}"; do
++        id=${new_containers[$full_id]}
++        if docker inspect "$id" >/dev/null 2>&1; then
++            if ! docker rm -f "$id" >/dev/null; then
++                printf '回滚失败：无法移除本次新增容器 %s。\n' "$id" >&2
++                failed=1
++            fi
++        else
++            printf '回滚失败：无法确认本次新增容器 %s 是否仍存在。\n' "$id" >&2
++            failed=1
++        fi
++    done
++
++    for full_id in "${!started_existing[@]}"; do
++        id=${started_existing[$full_id]}
++        running=$(docker inspect --format '{{.State.Running}}' "$id") || {
++            printf '回滚失败：无法读取原本停止容器 %s 的当前状态。\n' "$id" >&2
++            failed=1
++            continue
++        }
++        if [[ "$running" == true ]] && ! docker stop "$id" >/dev/null; then
++            printf '回滚失败：无法恢复原本停止容器 %s 的停止状态。\n' "$id" >&2
++            failed=1
++        fi
++    done
++
++    if ((failed == 0)); then
++        printf '回滚完成；部署前运行中的容器未停止，数据卷和已有报告未删除。\n' >&2
++    else
++        printf '回滚未能完全完成；未执行额外破坏性清理。\n' >&2
++    fi
++    return "$failed"
++}
++
++publish_reports() {
++    local stage backup report_path summary_path had_report=0 had_summary=0
++    mkdir -p -- "$resolved_report_dir" || return 1
++    report_path="$resolved_report_dir/report.md"
++    summary_path="$resolved_report_dir/summary.csv"
++    stage=$(mktemp -d "$resolved_report_dir/.p02-report-stage.XXXXXX") || return 1
++    backup=$(mktemp -d "$resolved_report_dir/.p02-report-backup.XXXXXX") || {
++        rm -rf -- "$stage"
++        return 1
++    }
++
++    cp -- "$temp_output/report.md" "$stage/report.md" || { rm -rf -- "$stage" "$backup"; return 1; }
++    cp -- "$temp_output/summary.csv" "$stage/summary.csv" || { rm -rf -- "$stage" "$backup"; return 1; }
++    if [[ -f "$report_path" ]]; then cp -- "$report_path" "$backup/report.md" || { rm -rf -- "$stage" "$backup"; return 1; }; had_report=1; fi
++    if [[ -f "$summary_path" ]]; then cp -- "$summary_path" "$backup/summary.csv" || { rm -rf -- "$stage" "$backup"; return 1; }; had_summary=1; fi
++
++    if ! mv -- "$stage/report.md" "$report_path" || ! mv -- "$stage/summary.csv" "$summary_path"; then
++        local restore_failed=0
++        if ((had_report)); then cp -- "$backup/report.md" "$report_path" || restore_failed=1; else rm -f -- "$report_path" || restore_failed=1; fi
++        if ((had_summary)); then cp -- "$backup/summary.csv" "$summary_path" || restore_failed=1; else rm -f -- "$summary_path" || restore_failed=1; fi
++        if ((restore_failed)); then
++            printf '报告恢复失败：report.md 或 summary.csv 可能处于不一致状态；已保留备份目录: %s\n' "$backup" >&2
++            printf '未删除临时发布目录: %s\n' "$stage" >&2
++            return 1
++        fi
++        rm -rf -- "$stage" "$backup"
++        return 1
++    fi
++    rm -rf -- "$stage" "$backup"
++}
++
++printf '[1/4] 读取部署前服务状态...\n'
++snapshot_before || exit 1
++
++printf '[2/4] 构建 Compose 服务...\n'
++if ! "${compose[@]}" build "${deploy_services[@]}"; then
++    printf '部署失败：构建阶段失败；部署前服务状态未改变。\n' >&2
++    exit 1
++fi
++
++printf '[3/4] 启动服务（--no-recreate）...\n'
++up_rc=0
++if "${compose[@]}" up -d --no-recreate "${deploy_services[@]}"; then
++    up_rc=0
++else
++    up_rc=$?
++fi
++if ! collect_after; then
++    state_discovery_failed=1
++fi
++if ((up_rc != 0)); then
++    printf '部署失败：启动阶段失败。\n' >&2
++    rollback || true
++    exit 1
++fi
++if ((state_discovery_failed != 0)); then
++    printf '部署失败：无法确认启动后的全部服务容器。\n' >&2
++    rollback || true
++    exit 1
++fi
++
++wait_for_healthy() {
++    local deadline=$((SECONDS + health_timeout))
++    local service ids id state container_state health_state found all_healthy
++    while ((SECONDS < deadline)); do
++        all_healthy=true
++        for service in "${health_services[@]}"; do
++            ids=$("${compose[@]}" ps -aq "$service") || {
++                printf '健康检查失败：无法读取服务容器列表 (%s)。\n' "$service" >&2
++                return 2
++            }
++            found=0
++            while IFS= read -r id; do
++                [[ -n "$id" ]] || continue
++                found=1
++                state=$(docker inspect --format '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id") || {
++                    printf '健康检查失败：无法读取容器状态 (%s)。\n' "$id" >&2
++                    return 2
++                }
++                container_state=${state%%|*}
++                health_state=${state#*|}
++                if [[ "$container_state" != running ]]; then
++                    printf '健康检查失败：服务容器已退出 (%s, %s)。\n' "$service" "$container_state" >&2
++                    return 1
++                fi
++                case "$health_state" in
++                    healthy) ;;
++                    starting) all_healthy=false ;;
++                    unhealthy)
++                        printf '健康检查失败：服务返回 unhealthy (%s)。\n' "$service" >&2
++                        return 1
++                        ;;
++                    none)
++                        printf '健康检查失败：服务未配置 Docker healthcheck (%s)。\n' "$service" >&2
++                        return 1
++                        ;;
++                    *)
++                        printf '健康检查失败：服务返回未知状态 %s (%s)。\n' "$health_state" "$service" >&2
++                        return 1
++                        ;;
++                esac
++            done <<< "$ids"
++            if ((found == 0)); then
++                printf '健康检查失败：服务容器缺失 (%s)。\n' "$service" >&2
++                return 1
++            fi
++        done
++        if [[ "$all_healthy" == true ]]; then
++            return 0
++        fi
++        sleep "$health_interval"
++    done
++    printf '健康检查失败：在 %ss 内超时。\n' "$health_timeout" >&2
++    return 1
++}
++
++printf '[4/4] 等待服务 healthy 并生成报告...\n'
++if wait_for_healthy; then
++    :
++else
++    health_rc=$?
++    printf '部署失败：健康检查阶段失败（退出码 %s）。\n' "$health_rc" >&2
++    rollback || true
++    exit 1
++fi
++
++if ! temp_output=$(mktemp -d "$SCRIPT_DIR/.p02-deploy-output.XXXXXX"); then
++    printf '部署失败：无法创建分析临时输出目录。\n' >&2
++    rollback || true
++    exit 1
++fi
++if ! bash "$resolved_analyze_script" --log "$resolved_log_path" --top "$TOP_N" --out "$temp_output"; then
++    printf '部署失败：分析阶段失败；已有 report.md 和 summary.csv 保持不变。\n' >&2
++    rollback || true
++    rm -rf -- "$temp_output"
++    exit 1
++fi
++if [[ ! -f "$temp_output/report.md" || ! -f "$temp_output/summary.csv" ]]; then
++    printf '部署失败：分析未生成 report.md 和 summary.csv；已有报告保持不变。\n' >&2
++    rollback || true
++    rm -rf -- "$temp_output"
++    exit 1
++fi
++
++if ! publish_reports; then
++    printf '部署失败：正式报告发布失败；已有报告已恢复或未被替换。\n' >&2
++    rollback || true
++    rm -rf -- "$temp_output"
++    exit 1
++fi
++rm -rf -- "$temp_output"
++
++printf '部署成功\n访问地址: %s://%s:%s\n' "$access_scheme" "$access_host" "$ACCESS_PORT"
+diff --git a/init.sh b/init.sh
+new file mode 100755
+index 0000000..2e3571c
+--- /dev/null
++++ b/init.sh
+@@ -0,0 +1,118 @@
++#!/usr/bin/env bash
++set -Eeuo pipefail
++IFS=$'\n\t'
++
++SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
++ENV_EXAMPLE="$SCRIPT_DIR/.env.example"
++ENV_FILE="$SCRIPT_DIR/.env"
++
++usage() {
++    cat <<'EOF'
++用法: ./init.sh [--help]
++
++在项目目录创建 data/logs、out、conf，并从 .env.example 生成 .env。
++已有 .env 时保持原文件不变。
++EOF
++}
++
++fail() {
++    local message=$1
++    local code=${2:-1}
++    printf '错误: %s\n' "$message" >&2
++    exit "$code"
++}
++
++while (($# > 0)); do
++    case "$1" in
++        --help|-h)
++            usage
++            exit 0
++            ;;
++        *)
++            usage >&2
++            fail "不支持的参数: $1" 2
++            ;;
++    esac
++done
++
++if ! command -v bash >/dev/null 2>&1; then
++    fail '缺少依赖: Bash' 1
++fi
++if ! command -v docker >/dev/null 2>&1; then
++    fail '缺少依赖: Docker' 1
++fi
++compose_version=''
++if ! compose_version=$(docker compose version --short 2>/dev/null); then
++    fail '缺少依赖: Docker Compose v2（需要 docker compose）' 1
++fi
++if [[ ! "$compose_version" =~ ^v?([0-9]+)\. ]]; then
++    fail "无法识别 Docker Compose 主版本: $compose_version" 1
++fi
++compose_major=${BASH_REMATCH[1]}
++if ((compose_major < 2)); then
++    fail "Docker Compose 主版本必须为 2 或更高，当前为: $compose_version" 1
++fi
++if ! command -v awk >/dev/null 2>&1; then
++    fail '缺少依赖: awk' 1
++fi
++
++if ! mkdir -p "$SCRIPT_DIR/data/logs" "$SCRIPT_DIR/out" "$SCRIPT_DIR/conf"; then
++    fail '无法创建 data/logs、out 或 conf 初始化目录' 1
++fi
++
++if [[ -L "$ENV_FILE" && ! -e "$ENV_FILE" ]] || [[ -e "$ENV_FILE" && ! -f "$ENV_FILE" ]]; then
++    fail ".env 路径已被非普通文件占用: $ENV_FILE" 1
++fi
++if [[ -f "$ENV_FILE" ]]; then
++    printf '.env 已存在，跳过\n'
++    exit 0
++fi
++
++[[ -f "$ENV_EXAMPLE" ]] || fail "找不到配置模板: $ENV_EXAMPLE" 1
++
++generate_password() {
++    local generated=''
++    if command -v openssl >/dev/null 2>&1 && generated=$(openssl rand -hex 24); then
++        :
++    else
++        generated=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
++    fi
++    [[ ${#generated} -ge 32 ]] || fail '无法生成足够长度的随机密码' 1
++    printf '%s\n' "${generated:0:32}"
++}
++
++mapfile -t password_keys < <(awk -F= '
++    /^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*_PASSWORD[[:space:]]*=/ {
++        key=$1
++        gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
++        print key
++    }
++' "$ENV_EXAMPLE")
++(( ${#password_keys[@]} > 0 )) || fail '.env.example 中没有可替换的 *_PASSWORD 变量' 1
++
++declare -A password_values=()
++for password_key in "${password_keys[@]}"; do
++    password_values["$password_key"]=$(generate_password)
++done
++
++umask 077
++tmp_env=$(mktemp "$SCRIPT_DIR/.env.tmp.XXXXXX")
++cleanup() {
++    rm -f -- "$tmp_env"
++}
++trap cleanup EXIT
++
++while IFS= read -r line || [[ -n "$line" ]]; do
++    if [[ "$line" =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*= ]]; then
++        key=${BASH_REMATCH[1]}
++        if [[ ${password_values[$key]+set} == set ]]; then
++            printf '%s=%s\n' "$key" "${password_values[$key]}" >> "$tmp_env"
++            continue
++        fi
++    fi
++    printf '%s\n' "$line" >> "$tmp_env"
++done < "$ENV_EXAMPLE"
++
++mv -- "$tmp_env" "$ENV_FILE"
++trap - EXIT
++printf '初始化完成: %s\n' "$ENV_FILE"
+diff --git a/tests/script-a/.env.example b/tests/script-a/.env.example
+new file mode 100644
+index 0000000..7ec5a3f
+--- /dev/null
++++ b/tests/script-a/.env.example
+@@ -0,0 +1,18 @@
++COMPOSE_PROJECT_NAME=p03-script-a
++COMPOSE_FILE=compose.yaml
++DEPLOY_SERVICES=web worker
++HEALTH_SERVICES=web worker
++ANALYZE_SCRIPT=analyze.sh
++CHECK_SCRIPT=check.sh
++LOG_PATH=data/access.log
++TOP_N=3
++REPORT_DIR=reports
++ACCESS_HOST=127.0.0.1
++ACCESS_PORT=18082
++HEALTH_TIMEOUT_SECONDS=15
++HEALTH_INTERVAL_SECONDS=1
++TEST_DB_PASSWORD=example-only
++P02_BUILD_FAIL=0
++P02_HEALTH_MODE=ok
++P02_HEALTH_START_PERIOD=1
++P02_ANALYZE_FAIL=0
+diff --git a/tests/script-a/.gitignore b/tests/script-a/.gitignore
+new file mode 100644
+index 0000000..22e4afa
+--- /dev/null
++++ b/tests/script-a/.gitignore
+@@ -0,0 +1,12 @@
++.env
++.env.tmp.*
++.p02-deploy-output.*
++reports/*
++!reports/.gitkeep
++out/*
++!out/.gitkeep
++conf/*
++!conf/.gitkeep
++data/web-started
++data/worker-started
++data/db-started
+diff --git a/tests/script-a/Dockerfile b/tests/script-a/Dockerfile
+new file mode 100644
+index 0000000..57d03e3
+--- /dev/null
++++ b/tests/script-a/Dockerfile
+@@ -0,0 +1,7 @@
++FROM nginx:latest
++
++ARG BUILD_FAIL=0
++RUN if [ "$BUILD_FAIL" = "1" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi
++COPY server.sh /server.sh
++RUN chmod 755 /server.sh
++EXPOSE 8080
+diff --git a/tests/script-a/Makefile b/tests/script-a/Makefile
+new file mode 100644
+index 0000000..a3df7bf
+--- /dev/null
++++ b/tests/script-a/Makefile
+@@ -0,0 +1,57 @@
++.PHONY: build up check report
++
++SHELL := /bin/bash
++ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
++ENV_FILE := $(ROOT).env
++
++# Read simple KEY=VALUE entries without executing .env as shell code. Shell
++# environment variables are imported by make and therefore take priority via
++# the ?= assignments below.
++define env_value
++$(shell if [ -f "$(ENV_FILE)" ]; then awk -F= -v key="$(1)" '$$1 == key { value=$$0; sub(/^[^=]*=/, "", value); if (value ~ /^".*"$$/) { sub(/^"/, "", value); sub(/"$$/, "", value) } else if (value ~ /^'"'"'.*'"'"'$$/) { sub(/^'"'"'/, "", value); sub(/'"'"'$$/, "", value) } print value; exit }' "$(ENV_FILE)"; fi)
++endef
++
++COMPOSE_PROJECT_NAME ?= $(call env_value,COMPOSE_PROJECT_NAME)
++COMPOSE_FILE ?= $(call env_value,COMPOSE_FILE)
++DEPLOY_SERVICES ?= $(call env_value,DEPLOY_SERVICES)
++ANALYZE_SCRIPT ?= $(call env_value,ANALYZE_SCRIPT)
++CHECK_SCRIPT ?= $(call env_value,CHECK_SCRIPT)
++LOG_PATH ?= $(call env_value,LOG_PATH)
++TOP_N ?= $(call env_value,TOP_N)
++REPORT_DIR ?= $(call env_value,REPORT_DIR)
++
++path_value = $(if $(filter /%,$(1)),$(1),$(ROOT)$(1))
++COMPOSE_FILE_PATH := $(call path_value,$(COMPOSE_FILE))
++ANALYZE_SCRIPT_PATH := $(call path_value,$(ANALYZE_SCRIPT))
++CHECK_SCRIPT_PATH := $(call path_value,$(CHECK_SCRIPT))
++LOG_PATH_VALUE := $(call path_value,$(LOG_PATH))
++REPORT_DIR_PATH := $(call path_value,$(REPORT_DIR))
++
++export COMPOSE_PROJECT_NAME COMPOSE_FILE DEPLOY_SERVICES ANALYZE_SCRIPT CHECK_SCRIPT LOG_PATH TOP_N REPORT_DIR
++
++define require_make_value
++@[ -n "$($(1))" ] || { echo "缺少配置: $(1)" >&2; exit 2; }
++endef
++
++build:
++	$(call require_make_value,COMPOSE_PROJECT_NAME)
++	$(call require_make_value,COMPOSE_FILE)
++	$(call require_make_value,DEPLOY_SERVICES)
++	cd "$(ROOT)" && docker compose --project-name "$(COMPOSE_PROJECT_NAME)" --project-directory "$(ROOT)" -f "$(COMPOSE_FILE_PATH)" build $(DEPLOY_SERVICES)
++
++up:
++	$(call require_make_value,COMPOSE_PROJECT_NAME)
++	$(call require_make_value,COMPOSE_FILE)
++	$(call require_make_value,DEPLOY_SERVICES)
++	cd "$(ROOT)" && docker compose --project-name "$(COMPOSE_PROJECT_NAME)" --project-directory "$(ROOT)" -f "$(COMPOSE_FILE_PATH)" up -d --no-recreate $(DEPLOY_SERVICES)
++
++check:
++	$(call require_make_value,CHECK_SCRIPT)
++	cd "$(ROOT)" && COMPOSE_PROJECT_NAME="$(COMPOSE_PROJECT_NAME)" COMPOSE_FILE="$(COMPOSE_FILE)" bash "$(CHECK_SCRIPT_PATH)"
++
++report:
++	$(call require_make_value,ANALYZE_SCRIPT)
++	$(call require_make_value,LOG_PATH)
++	$(call require_make_value,TOP_N)
++	$(call require_make_value,REPORT_DIR)
++	cd "$(ROOT)" && bash "$(ANALYZE_SCRIPT_PATH)" --log "$(LOG_PATH_VALUE)" --top "$(TOP_N)" --out "$(REPORT_DIR_PATH)"
+diff --git a/tests/script-a/README.md b/tests/script-a/README.md
+new file mode 100644
+index 0000000..43aeefb
+--- /dev/null
++++ b/tests/script-a/README.md
+@@ -0,0 +1,5 @@
++# Script A 独立真实 fixture
++
++此目录仅用于验收 Script A，不代表其他成员的正式业务模块。`web` 通过 `depends_on` 自动启动 `db`，用于验证依赖容器的状态追踪和失败回滚。
++
++运行前执行 `./init.sh`。正常验收执行 `./deploy.sh`；Makefile 提供 `build`、`up`、`check`、`report`。`.env`、报告和运行时数据不提交。
+diff --git a/tests/script-a/analyze.sh b/tests/script-a/analyze.sh
+new file mode 100755
+index 0000000..17d3376
+--- /dev/null
++++ b/tests/script-a/analyze.sh
+@@ -0,0 +1,27 @@
++#!/usr/bin/env bash
++set -Eeuo pipefail
++IFS=$'\n\t'
++
++log_path=''
++top_n=''
++out_dir=''
++while (($# > 0)); do
++    case "$1" in
++        --log) (($# >= 2)) || { printf '%s\n' 'missing --log value' >&2; exit 2; }; log_path=$2; shift 2 ;;
++        --top) (($# >= 2)) || { printf '%s\n' 'missing --top value' >&2; exit 2; }; top_n=$2; shift 2 ;;
++        --out) (($# >= 2)) || { printf '%s\n' 'missing --out value' >&2; exit 2; }; out_dir=$2; shift 2 ;;
++        --help|-h) printf '%s\n' 'usage: analyze.sh --log PATH --top N --out DIR'; exit 0 ;;
++        *) printf 'unknown argument: %s\n' "$1" >&2; exit 2 ;;
++    esac
++done
++[[ -n "$log_path" && -n "$top_n" && -n "$out_dir" ]] || { printf '%s\n' 'all three analysis arguments are required' >&2; exit 2; }
++[[ "$top_n" =~ ^[1-9][0-9]*$ ]] || { printf '%s\n' '--top must be positive' >&2; exit 2; }
++if [[ ${P02_ANALYZE_FAIL:-0} == 1 ]]; then
++    printf '%s\n' 'intentional P02 analysis failure' >&2
++    exit 41
++fi
++[[ -f "$log_path" ]] || { printf 'log not found: %s\n' "$log_path" >&2; exit 1; }
++mkdir -p "$out_dir"
++total=$(awk 'END { print NR + 0 }' "$log_path")
++printf '# P02 LogOps Report\n\n- log: `%s`\n- top_n: %s\n- total_records: %s\n' "$log_path" "$top_n" "$total" > "$out_dir/report.md"
++printf 'metric,value\ntotal_records,%s\ntop_n,%s\n' "$total" "$top_n" > "$out_dir/summary.csv"
+diff --git a/tests/script-a/check.sh b/tests/script-a/check.sh
+new file mode 100755
+index 0000000..c4a006b
+--- /dev/null
++++ b/tests/script-a/check.sh
+@@ -0,0 +1,40 @@
++#!/usr/bin/env bash
++set -Eeuo pipefail
++IFS=$'\n\t'
++
++SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
++
++env_value() {
++    local key=$1
++    if [[ -v "$key" ]]; then
++        printf '%s\n' "${!key}"
++        return
++    fi
++    awk -F= -v key="$key" '$1 == key { sub(/^[^=]*=/, ""); print; exit }' "$SCRIPT_DIR/.env"
++}
++
++resolve_path() {
++    local value=$1
++    if [[ "$value" = /* ]]; then
++        printf '%s\n' "$value"
++    else
++        printf '%s/%s\n' "$SCRIPT_DIR" "$value"
++    fi
++}
++
++COMPOSE_PROJECT_NAME=$(env_value COMPOSE_PROJECT_NAME)
++COMPOSE_FILE=$(env_value COMPOSE_FILE)
++HEALTH_SERVICES=$(env_value HEALTH_SERVICES)
++compose_file=$(resolve_path "$COMPOSE_FILE")
++compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --project-directory "$SCRIPT_DIR" -f "$compose_file")
++IFS=' ' read -r -a services <<< "$HEALTH_SERVICES"
++for service in "${services[@]}"; do
++    ids=$("${compose[@]}" ps -q "$service")
++    [[ -n "$ids" ]] || { printf 'missing service: %s\n' "$service" >&2; exit 1; }
++    while IFS= read -r id; do
++        [[ -n "$id" ]] || continue
++        state=$(docker inspect --format '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id")
++        [[ "$state" == 'running|healthy' ]] || { printf 'unhealthy %s: %s\n' "$service" "$state" >&2; exit 1; }
++    done <<< "$ids"
++done
++printf 'all services healthy\n'
+diff --git a/tests/script-a/compose.alt.yaml b/tests/script-a/compose.alt.yaml
+new file mode 100644
+index 0000000..552444e
+--- /dev/null
++++ b/tests/script-a/compose.alt.yaml
+@@ -0,0 +1,51 @@
++services:
++  web:
++    build:
++      context: .
++      args:
++        BUILD_FAIL: "${P02_BUILD_FAIL:-0}"
++    image: p03-script-a-fixture:local
++    env_file:
++      - .env
++    command: ["/server.sh"]
++    depends_on:
++      db:
++        condition: service_healthy
++    ports:
++      - "${ACCESS_HOST:-127.0.0.1}:${ACCESS_PORT:-18080}:8080"
++    volumes:
++      - ./data:/data
++    healthcheck:
++      test: ["CMD-SHELL", "test -f /www/healthz"]
++      interval: 2s
++      timeout: 2s
++      retries: 5
++      start_period: 1s
++
++  db:
++    image: p03-script-a-fixture:local
++    env_file:
++      - .env
++    command: ["/bin/sh", "-c", "mkdir -p /data; touch /data/db-started; exec sleep 3600"]
++    volumes:
++      - ./data:/data
++    healthcheck:
++      test: ["CMD-SHELL", "test -f /data/db-started"]
++      interval: 2s
++      timeout: 2s
++      retries: 5
++      start_period: 1s
++
++  worker:
++    image: p03-script-a-fixture:local
++    env_file:
++      - .env
++    command: ["/bin/sh", "-c", "mkdir -p /data; touch /data/worker-started; exec sleep 3600"]
++    volumes:
++      - ./data:/data
++    healthcheck:
++      test: ["CMD-SHELL", "test \"${P02_HEALTH_MODE:-ok}\" = ok"]
++      interval: 2s
++      timeout: 2s
++      retries: 5
++      start_period: ${P02_HEALTH_START_PERIOD:-1}s
+diff --git a/tests/script-a/compose.yaml b/tests/script-a/compose.yaml
+new file mode 100644
+index 0000000..552444e
+--- /dev/null
++++ b/tests/script-a/compose.yaml
+@@ -0,0 +1,51 @@
++services:
++  web:
++    build:
++      context: .
++      args:
++        BUILD_FAIL: "${P02_BUILD_FAIL:-0}"
++    image: p03-script-a-fixture:local
++    env_file:
++      - .env
++    command: ["/server.sh"]
++    depends_on:
++      db:
++        condition: service_healthy
++    ports:
++      - "${ACCESS_HOST:-127.0.0.1}:${ACCESS_PORT:-18080}:8080"
++    volumes:
++      - ./data:/data
++    healthcheck:
++      test: ["CMD-SHELL", "test -f /www/healthz"]
++      interval: 2s
++      timeout: 2s
++      retries: 5
++      start_period: 1s
++
++  db:
++    image: p03-script-a-fixture:local
++    env_file:
++      - .env
++    command: ["/bin/sh", "-c", "mkdir -p /data; touch /data/db-started; exec sleep 3600"]
++    volumes:
++      - ./data:/data
++    healthcheck:
++      test: ["CMD-SHELL", "test -f /data/db-started"]
++      interval: 2s
++      timeout: 2s
++      retries: 5
++      start_period: 1s
++
++  worker:
++    image: p03-script-a-fixture:local
++    env_file:
++      - .env
++    command: ["/bin/sh", "-c", "mkdir -p /data; touch /data/worker-started; exec sleep 3600"]
++    volumes:
++      - ./data:/data
++    healthcheck:
++      test: ["CMD-SHELL", "test \"${P02_HEALTH_MODE:-ok}\" = ok"]
++      interval: 2s
++      timeout: 2s
++      retries: 5
++      start_period: ${P02_HEALTH_START_PERIOD:-1}s
+diff --git a/tests/script-a/data/access.log b/tests/script-a/data/access.log
+new file mode 100644
+index 0000000..e625e73
+--- /dev/null
++++ b/tests/script-a/data/access.log
+@@ -0,0 +1,2 @@
++200 /healthz
++200 /
+diff --git a/tests/script-a/deploy.sh b/tests/script-a/deploy.sh
+new file mode 100755
+index 0000000..6ba83a1
+--- /dev/null
++++ b/tests/script-a/deploy.sh
+@@ -0,0 +1,384 @@
++#!/usr/bin/env bash
++set -Eeuo pipefail
++IFS=$'\n\t'
++
++SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
++ENV_FILE="$SCRIPT_DIR/.env"
++
++usage() {
++    cat <<'EOF'
++用法: ./deploy.sh [--help]
++
++按 Compose 配置执行 build → up --no-recreate → 等待指定服务 healthy →
++调用 analyze.sh --log --top --out，并在失败时只清理本次新增容器。
++正式报告为 report.md 和 summary.csv。
++EOF
++}
++
++fail() {
++    local message=$1
++    local code=${2:-1}
++    printf '错误: %s\n' "$message" >&2
++    exit "$code"
++}
++
++while (($# > 0)); do
++    case "$1" in
++        --help|-h)
++            usage
++            exit 0
++            ;;
++        *)
++            usage >&2
++            fail "不支持的参数: $1" 2
++            ;;
++    esac
++done
++
++[[ -f "$ENV_FILE" ]] || fail "找不到 .env，请先运行 $SCRIPT_DIR/init.sh" 1
++
++# 只接受 KEY=VALUE 配置，不执行 .env 中的命令替换、函数或其他 Bash 代码。
++load_env() {
++    local line trimmed key value
++    while IFS= read -r line || [[ -n "$line" ]]; do
++        trimmed="${line#"${line%%[![:space:]]*}"}"
++        [[ -z "$trimmed" || "${trimmed:0:1}" == '#' ]] && continue
++        if [[ ! "$trimmed" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
++            fail ".env 包含不支持的配置行: $line" 2
++        fi
++        key=${BASH_REMATCH[1]}
++        value=${BASH_REMATCH[2]}
++        if [[ "$value" == \"* ]]; then
++            [[ "$value" == *\" ]] || fail ".env 中的双引号值未闭合: $key" 2
++            value=${value:1:${#value}-2}
++        elif [[ "$value" == \'* ]]; then
++            [[ "$value" == *\' ]] || fail ".env 中的单引号值未闭合: $key" 2
++            value=${value:1:${#value}-2}
++        fi
++        # Shell-provided values have priority over .env defaults. The file is
++        # still parsed as data and is never sourced or evaluated.
++        if [[ -v "$key" ]]; then
++            continue
++        fi
++        printf -v "$key" '%s' "$value"
++        export "$key"
++    done < "$ENV_FILE"
++}
++
++load_env
++
++require_value() {
++    local name=$1
++    [[ -n ${!name:-} ]] || fail "缺少必需配置: $name" 2
++}
++
++if ! command -v docker >/dev/null 2>&1; then
++    fail '缺少依赖: Docker' 1
++fi
++compose_version=''
++if ! compose_version=$(docker compose version --short 2>/dev/null); then
++    fail '缺少依赖: Docker Compose v2（需要 docker compose）' 1
++fi
++if [[ ! "$compose_version" =~ ^v?([0-9]+)\. ]]; then
++    fail "无法识别 Docker Compose 主版本: $compose_version" 1
++fi
++compose_major=${BASH_REMATCH[1]}
++if ((compose_major < 2)); then
++    fail "Docker Compose 主版本必须为 2 或更高，当前为: $compose_version" 1
++fi
++
++resolve_path() {
++    local value=$1
++    if [[ "$value" = /* ]]; then
++        printf '%s\n' "$value"
++    else
++        printf '%s/%s\n' "$SCRIPT_DIR" "$value"
++    fi
++}
++
++require_value COMPOSE_PROJECT_NAME
++require_value COMPOSE_FILE
++require_value DEPLOY_SERVICES
++require_value ANALYZE_SCRIPT
++require_value LOG_PATH
++require_value TOP_N
++require_value REPORT_DIR
++require_value ACCESS_PORT
++
++compose_file=$(resolve_path "$COMPOSE_FILE")
++analyze_script=$(resolve_path "$ANALYZE_SCRIPT")
++log_path=$(resolve_path "$LOG_PATH")
++report_dir=$(resolve_path "$REPORT_DIR")
++health_timeout=${HEALTH_TIMEOUT_SECONDS:-60}
++health_interval=${HEALTH_INTERVAL_SECONDS:-2}
++access_host=${ACCESS_HOST:-127.0.0.1}
++access_scheme=${ACCESS_SCHEME:-http}
++health_services_value=${HEALTH_SERVICES:-$DEPLOY_SERVICES}
++
++[[ -f "$compose_file" ]] || fail "找不到 Compose 文件: $compose_file" 1
++[[ -f "$analyze_script" ]] || fail "找不到分析脚本: $analyze_script" 1
++[[ "$health_timeout" =~ ^[1-9][0-9]*$ ]] || fail 'HEALTH_TIMEOUT_SECONDS 必须是正整数' 2
++[[ "$health_interval" =~ ^[1-9][0-9]*$ ]] || fail 'HEALTH_INTERVAL_SECONDS 必须是正整数' 2
++[[ "$TOP_N" =~ ^[1-9][0-9]*$ ]] || fail 'TOP_N 必须是正整数' 2
++[[ "$ACCESS_PORT" =~ ^[0-9]+$ ]] || fail 'ACCESS_PORT 必须是数字' 2
++
++IFS=' ' read -r -a deploy_services <<< "$DEPLOY_SERVICES"
++IFS=' ' read -r -a health_services <<< "$health_services_value"
++(( ${#deploy_services[@]} > 0 )) || fail 'DEPLOY_SERVICES 不能为空' 2
++(( ${#health_services[@]} > 0 )) || fail 'HEALTH_SERVICES 不能为空' 2
++for service in "${deploy_services[@]}" "${health_services[@]}"; do
++    [[ "$service" =~ ^[A-Za-z0-9_.-]+$ ]] || fail "服务名包含不支持的字符: $service" 2
++done
++
++cd -- "$SCRIPT_DIR"
++compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --project-directory "$SCRIPT_DIR" -f "$compose_file")
++
++declare -A before_containers=()
++declare -A before_running=()
++declare -A new_containers=()
++declare -A started_existing=()
++state_discovery_failed=0
++
++snapshot_before() {
++    local ids id full_id running
++    # Query the complete Compose project, not only requested services. This
++    # includes containers started automatically through depends_on.
++    ids=$("${compose[@]}" ps -aq) || {
++        printf '部署失败：无法读取部署前 Compose 项目容器列表。\n' >&2
++        return 1
++    }
++    while IFS= read -r id; do
++        [[ -n "$id" ]] || continue
++        full_id=$(docker inspect --format '{{.Id}}' "$id") || {
++            printf '部署失败：无法读取部署前容器 ID (%s)。\n' "$id" >&2
++            return 1
++        }
++        running=$(docker inspect --format '{{.State.Running}}' "$id") || {
++            printf '部署失败：无法读取部署前容器状态 (%s)。\n' "$id" >&2
++            return 1
++        }
++        before_containers["$full_id"]=$id
++        before_running["$full_id"]=$running
++    done <<< "$ids"
++}
++
++collect_after() {
++    local ids id full_id running
++    new_containers=()
++    started_existing=()
++    ids=$("${compose[@]}" ps -aq) || {
++        printf '无法读取部署后 Compose 项目容器列表。\n' >&2
++        return 1
++    }
++    while IFS= read -r id; do
++        [[ -n "$id" ]] || continue
++        full_id=$(docker inspect --format '{{.Id}}' "$id") || {
++            printf '无法读取部署后容器 ID (%s)。\n' "$id" >&2
++            return 1
++        }
++        running=$(docker inspect --format '{{.State.Running}}' "$id") || {
++            printf '无法读取部署后容器状态 (%s)。\n' "$id" >&2
++            return 1
++        }
++        if [[ ${before_containers[$full_id]+set} != set ]]; then
++            new_containers["$full_id"]=$id
++        elif [[ ${before_running[$full_id]} == false && "$running" == true ]]; then
++            started_existing["$full_id"]=$id
++        fi
++    done <<< "$ids"
++}
++
++rollback() {
++    local failed=0 full_id id running
++    if ((state_discovery_failed != 0)); then
++        printf '回滚失败：无法完整读取部署后容器状态，未执行不安全的猜测性清理。\n' >&2
++        return 1
++    fi
++
++    for full_id in "${!new_containers[@]}"; do
++        id=${new_containers[$full_id]}
++        if docker inspect "$id" >/dev/null 2>&1; then
++            if ! docker rm -f "$id" >/dev/null; then
++                printf '回滚失败：无法移除本次新增容器 %s。\n' "$id" >&2
++                failed=1
++            fi
++        else
++            printf '回滚失败：无法确认本次新增容器 %s 是否仍存在。\n' "$id" >&2
++            failed=1
++        fi
++    done
++
++    for full_id in "${!started_existing[@]}"; do
++        id=${started_existing[$full_id]}
++        running=$(docker inspect --format '{{.State.Running}}' "$id") || {
++            printf '回滚失败：无法读取原本停止容器 %s 的当前状态。\n' "$id" >&2
++            failed=1
++            continue
++        }
++        if [[ "$running" == true ]] && ! docker stop "$id" >/dev/null; then
++            printf '回滚失败：无法恢复原本停止容器 %s 的停止状态。\n' "$id" >&2
++            failed=1
++        fi
++    done
++
++    if ((failed == 0)); then
++        printf '回滚完成；部署前运行中的容器未停止，数据卷和已有报告未删除。\n' >&2
++    else
++        printf '回滚未能完全完成；未执行额外破坏性清理。\n' >&2
++    fi
++    return "$failed"
++}
++
++publish_reports() {
++    local stage backup report_path summary_path had_report=0 had_summary=0
++    mkdir -p -- "$report_dir" || return 1
++    report_path="$report_dir/report.md"
++    summary_path="$report_dir/summary.csv"
++    stage=$(mktemp -d "$report_dir/.p02-report-stage.XXXXXX") || return 1
++    backup=$(mktemp -d "$report_dir/.p02-report-backup.XXXXXX") || {
++        rm -rf -- "$stage"
++        return 1
++    }
++
++    cp -- "$temp_output/report.md" "$stage/report.md" || { rm -rf -- "$stage" "$backup"; return 1; }
++    cp -- "$temp_output/summary.csv" "$stage/summary.csv" || { rm -rf -- "$stage" "$backup"; return 1; }
++    if [[ -f "$report_path" ]]; then cp -- "$report_path" "$backup/report.md" || { rm -rf -- "$stage" "$backup"; return 1; }; had_report=1; fi
++    if [[ -f "$summary_path" ]]; then cp -- "$summary_path" "$backup/summary.csv" || { rm -rf -- "$stage" "$backup"; return 1; }; had_summary=1; fi
++
++    if ! mv -- "$stage/report.md" "$report_path" || ! mv -- "$stage/summary.csv" "$summary_path"; then
++        local restore_failed=0
++        if ((had_report)); then cp -- "$backup/report.md" "$report_path" || restore_failed=1; else rm -f -- "$report_path" || restore_failed=1; fi
++        if ((had_summary)); then cp -- "$backup/summary.csv" "$summary_path" || restore_failed=1; else rm -f -- "$summary_path" || restore_failed=1; fi
++        if ((restore_failed)); then
++            printf '报告恢复失败：report.md 或 summary.csv 可能处于不一致状态；已保留备份目录: %s\n' "$backup" >&2
++            printf '未删除临时发布目录: %s\n' "$stage" >&2
++            return 1
++        fi
++        rm -rf -- "$stage" "$backup"
++        return 1
++    fi
++    rm -rf -- "$stage" "$backup"
++}
++
++printf '[1/4] 读取部署前服务状态...\n'
++snapshot_before || exit 1
++
++printf '[2/4] 构建 Compose 服务...\n'
++if ! "${compose[@]}" build "${deploy_services[@]}"; then
++    printf '部署失败：构建阶段失败；部署前服务状态未改变。\n' >&2
++    exit 1
++fi
++
++printf '[3/4] 启动服务（--no-recreate）...\n'
++up_rc=0
++if "${compose[@]}" up -d --no-recreate "${deploy_services[@]}"; then
++    up_rc=0
++else
++    up_rc=$?
++fi
++if ! collect_after; then
++    state_discovery_failed=1
++fi
++if ((up_rc != 0)); then
++    printf '部署失败：启动阶段失败。\n' >&2
++    rollback || true
++    exit 1
++fi
++if ((state_discovery_failed != 0)); then
++    printf '部署失败：无法确认启动后的全部服务容器。\n' >&2
++    rollback || true
++    exit 1
++fi
++
++wait_for_healthy() {
++    local deadline=$((SECONDS + health_timeout))
++    local service ids id state container_state health_state found all_healthy
++    while ((SECONDS < deadline)); do
++        all_healthy=true
++        for service in "${health_services[@]}"; do
++            ids=$("${compose[@]}" ps -aq "$service") || {
++                printf '健康检查失败：无法读取服务容器列表 (%s)。\n' "$service" >&2
++                return 2
++            }
++            found=0
++            while IFS= read -r id; do
++                [[ -n "$id" ]] || continue
++                found=1
++                state=$(docker inspect --format '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id") || {
++                    printf '健康检查失败：无法读取容器状态 (%s)。\n' "$id" >&2
++                    return 2
++                }
++                container_state=${state%%|*}
++                health_state=${state#*|}
++                if [[ "$container_state" != running ]]; then
++                    printf '健康检查失败：服务容器已退出 (%s, %s)。\n' "$service" "$container_state" >&2
++                    return 1
++                fi
++                case "$health_state" in
++                    healthy) ;;
++                    starting) all_healthy=false ;;
++                    unhealthy)
++                        printf '健康检查失败：服务返回 unhealthy (%s)。\n' "$service" >&2
++                        return 1
++                        ;;
++                    none)
++                        printf '健康检查失败：服务未配置 Docker healthcheck (%s)。\n' "$service" >&2
++                        return 1
++                        ;;
++                    *)
++                        printf '健康检查失败：服务返回未知状态 %s (%s)。\n' "$health_state" "$service" >&2
++                        return 1
++                        ;;
++                esac
++            done <<< "$ids"
++            if ((found == 0)); then
++                printf '健康检查失败：服务容器缺失 (%s)。\n' "$service" >&2
++                return 1
++            fi
++        done
++        if [[ "$all_healthy" == true ]]; then
++            return 0
++        fi
++        sleep "$health_interval"
++    done
++    printf '健康检查失败：在 %ss 内超时。\n' "$health_timeout" >&2
++    return 1
++}
++
++printf '[4/4] 等待服务 healthy 并生成报告...\n'
++if wait_for_healthy; then
++    :
++else
++    health_rc=$?
++    printf '部署失败：健康检查阶段失败（退出码 %s）。\n' "$health_rc" >&2
++    rollback || true
++    exit 1
++fi
++
++if ! temp_output=$(mktemp -d "$SCRIPT_DIR/.p02-deploy-output.XXXXXX"); then
++    printf '部署失败：无法创建分析临时输出目录。\n' >&2
++    rollback || true
++    exit 1
++fi
++if ! bash "$analyze_script" --log "$log_path" --top "$TOP_N" --out "$temp_output"; then
++    printf '部署失败：分析阶段失败；已有 report.md 和 summary.csv 保持不变。\n' >&2
++    rollback || true
++    rm -rf -- "$temp_output"
++    exit 1
++fi
++if [[ ! -f "$temp_output/report.md" || ! -f "$temp_output/summary.csv" ]]; then
++    printf '部署失败：分析未生成 report.md 和 summary.csv；已有报告保持不变。\n' >&2
++    rollback || true
++    rm -rf -- "$temp_output"
++    exit 1
++fi
++
++if ! publish_reports; then
++    printf '部署失败：正式报告发布失败；已有报告已恢复或未被替换。\n' >&2
++    rollback || true
++    rm -rf -- "$temp_output"
++    exit 1
++fi
++rm -rf -- "$temp_output"
++
++printf '部署成功\n访问地址: %s://%s:%s\n' "$access_scheme" "$access_host" "$ACCESS_PORT"
+diff --git a/tests/script-a/evidence/dependency-analysis-failure.txt b/tests/script-a/evidence/dependency-analysis-failure.txt
+new file mode 100644
+index 0000000..5bb7c98
+--- /dev/null
++++ b/tests/script-a/evidence/dependency-analysis-failure.txt
+@@ -0,0 +1,67 @@
++[1/4] 读取部署前服务状态...
++[2/4] 构建 Compose 服务...
++time="2026-11-25T10:55:02+08:00" level=warning msg="Docker Compose is configured to build using Bake, but buildx isn't installed"
++#0 building with "default" instance using docker driver
++
++#1 [web internal] load build definition from Dockerfile
++#1 transferring dockerfile: 229B done
++#1 DONE 0.0s
++
++#2 [web internal] load metadata for docker.io/library/nginx:latest
++#2 DONE 0.0s
++
++#3 [web internal] load .dockerignore
++#3 transferring context: 2B done
++#3 DONE 0.0s
++
++#4 [web 1/4] FROM docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82
++#4 resolve docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82 0.0s done
++#4 DONE 0.0s
++
++#5 [web internal] load build context
++#5 transferring context: 31B done
++#5 DONE 0.0s
++
++#6 [web 2/4] RUN if [ "0" = "1" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi
++#6 CACHED
++
++#7 [web 3/4] COPY server.sh /server.sh
++#7 CACHED
++
++#8 [web 4/4] RUN chmod 755 /server.sh
++#8 CACHED
++
++#9 [web] exporting to image
++#9 exporting layers done
++#9 exporting manifest sha256:7ace3d5c10064b3d3d5201a0bfb8fcb9779a966e63c3fba93ec6183f8f1ab0c4 done
++#9 exporting config sha256:b9c58d084c316fe028cc8b0a847ca546c3e12d16c4cc67fb9a6afc8f8ddcb384 0.0s done
++#9 exporting attestation manifest sha256:5bfedfa86c64703ad2ed0bfd9f319b65c0f969ecbd640586afba81c60ecb69d3 0.0s done
++#9 exporting manifest list sha256:3c2f58c28648eda5fb61ed83a7a6287c6b7f682f03ec66b2469fed1c83fa0caf done
++#9 naming to docker.io/library/p03-script-a-fixture:local done
++#9 unpacking to docker.io/library/p03-script-a-fixture:local 0.0s done
++#9 DONE 0.1s
++
++#10 [web] resolving provenance for metadata file
++#10 DONE 0.0s
++ web  Built
++[3/4] 启动服务（--no-recreate）...
++ Network p03-script-a-new2_default  Creating
++ Network p03-script-a-new2_default  Created
++ Container p03-script-a-new2-db-1  Creating
++ Container p03-script-a-new2-worker-1  Creating
++ Container p03-script-a-new2-worker-1  Created
++ Container p03-script-a-new2-db-1  Created
++ Container p03-script-a-new2-web-1  Creating
++ Container p03-script-a-new2-web-1  Created
++ Container p03-script-a-new2-worker-1  Starting
++ Container p03-script-a-new2-db-1  Starting
++ Container p03-script-a-new2-db-1  Started
++ Container p03-script-a-new2-db-1  Waiting
++ Container p03-script-a-new2-worker-1  Started
++ Container p03-script-a-new2-db-1  Healthy
++ Container p03-script-a-new2-web-1  Starting
++ Container p03-script-a-new2-web-1  Started
++[4/4] 等待服务 healthy 并生成报告...
++intentional P02 analysis failure
++部署失败：分析阶段失败；已有 report.md 和 summary.csv 保持不变。
++回滚完成；部署前运行中的容器未停止，数据卷和已有报告未删除。
+diff --git a/tests/script-a/evidence/dependency-health-timeout.txt b/tests/script-a/evidence/dependency-health-timeout.txt
+new file mode 100644
+index 0000000..a677cde
+--- /dev/null
++++ b/tests/script-a/evidence/dependency-health-timeout.txt
+@@ -0,0 +1,58 @@
++[1/4] 读取部署前服务状态...
++[2/4] 构建 Compose 服务...
++time="2026-11-25T10:56:20+08:00" level=warning msg="Docker Compose is configured to build using Bake, but buildx isn't installed"
++#0 building with "default" instance using docker driver
++
++#1 [web internal] load build definition from Dockerfile
++#1 transferring dockerfile: 229B done
++#1 DONE 0.0s
++
++#2 [web internal] load metadata for docker.io/library/nginx:latest
++#2 DONE 0.0s
++
++#3 [web internal] load .dockerignore
++#3 transferring context: 2B done
++#3 DONE 0.0s
++
++#4 [web 1/4] FROM docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82
++#4 resolve docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82 0.0s done
++#4 DONE 0.0s
++
++#5 [web internal] load build context
++#5 transferring context: 31B done
++#5 DONE 0.0s
++
++#6 [web 2/4] RUN if [ "0" = "1" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi
++#6 CACHED
++
++#7 [web 3/4] COPY server.sh /server.sh
++#7 CACHED
++
++#8 [web 4/4] RUN chmod 755 /server.sh
++#8 CACHED
++
++#9 [web] exporting to image
++#9 exporting layers done
++#9 exporting manifest sha256:4114cf392f3f6c5844b4372bf0caf49d68ce67dee156a929ad70b4dd4d1e251d done
++#9 exporting config sha256:fca9bcd5bef37568b4223375839a928a65859a05126a6c4f2b717186d9a9c5fd done
++#9 exporting attestation manifest sha256:2c47057dc84cb206dd391c2902f0d4b9859e2c15606e1cb0d1cc48f6d4465e03 0.0s done
++#9 exporting manifest list sha256:7f8e7b2215230515a38d2bb37b83242a209045d13265fa46add130ba145b2c91 done
++#9 naming to docker.io/library/p03-script-a-fixture:local done
++#9 unpacking to docker.io/library/p03-script-a-fixture:local 0.0s done
++#9 DONE 0.1s
++
++#10 [web] resolving provenance for metadata file
++#10 DONE 0.0s
++ web  Built
++[3/4] 启动服务（--no-recreate）...
++ Container p03-script-a-web-1  Running
++ Container p03-script-a-db-1  Starting
++ Container p03-script-a-worker-1  Starting
++ Container p03-script-a-worker-1  Started
++ Container p03-script-a-db-1  Started
++ Container p03-script-a-db-1  Waiting
++ Container p03-script-a-db-1  Healthy
++[4/4] 等待服务 healthy 并生成报告...
++健康检查失败：在 5s 内超时。
++部署失败：健康检查阶段失败（退出码 1）。
++回滚完成；部署前运行中的容器未停止，数据卷和已有报告未删除。
+diff --git a/tests/script-a/evidence/external-env-override-failure.txt b/tests/script-a/evidence/external-env-override-failure.txt
+new file mode 100644
+index 0000000..f95eda8
+--- /dev/null
++++ b/tests/script-a/evidence/external-env-override-failure.txt
+@@ -0,0 +1,33 @@
++[1/4] 读取部署前服务状态...
++[2/4] 构建 Compose 服务...
++time="2026-11-25T10:53:55+08:00" level=warning msg="Docker Compose is configured to build using Bake, but buildx isn't installed"
++#0 building with "default" instance using docker driver
++
++#1 [web internal] load build definition from Dockerfile
++#1 transferring dockerfile: 229B done
++#1 DONE 0.0s
++
++#2 [web internal] load metadata for docker.io/library/nginx:latest
++#2 DONE 0.0s
++
++#3 [web internal] load .dockerignore
++#3 transferring context: 2B done
++#3 DONE 0.0s
++
++#4 [web 1/4] FROM docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82
++#4 resolve docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82 0.0s done
++#4 CACHED
++
++#5 [web internal] load build context
++#5 transferring context: 31B done
++#5 DONE 0.0s
++
++#6 [web 2/4] RUN if [ "1" = "1" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi
++#6 1.130 intentional P02 build failure
++#6 ERROR: process "/bin/sh -c if [ \"$BUILD_FAIL\" = \"1\" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi" did not complete successfully: exit code: 23
++------
++ > [web 2/4] RUN if [ "1" = "1" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi:
++1.130 intentional P02 build failure
++------
++failed to solve: process "/bin/sh -c if [ \"$BUILD_FAIL\" = \"1\" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi" did not complete successfully: exit code: 23
++部署失败：构建阶段失败；部署前服务状态未改变。
+diff --git a/tests/script-a/evidence/final-compose-ps.txt b/tests/script-a/evidence/final-compose-ps.txt
+new file mode 100644
+index 0000000..92894ab
+--- /dev/null
++++ b/tests/script-a/evidence/final-compose-ps.txt
+@@ -0,0 +1,4 @@
++NAME                    IMAGE                                                                     COMMAND                  SERVICE   CREATED              STATUS                        PORTS
++p03-script-a-db-1       sha256:694483fd6fcce7331ecfe13a37ef1ae1f0c67efbc2ae8b6b3d2d8947a704be6d   "/docker-entrypoint.…"   db        6 minutes ago        Up About a minute (healthy)   80/tcp, 8080/tcp
++p03-script-a-web-1      sha256:694483fd6fcce7331ecfe13a37ef1ae1f0c67efbc2ae8b6b3d2d8947a704be6d   "/docker-entrypoint.…"   web       6 minutes ago        Up 6 minutes (healthy)        80/tcp, 127.0.0.1:18082->8080/tcp
++p03-script-a-worker-1   sha256:f8f675a5869eebce86df601f3a96d244080caa85545291c9ce5fd06e0a95a015   "/docker-entrypoint.…"   worker    About a minute ago   Up About a minute (healthy)   80/tcp, 8080/tcp
+diff --git a/tests/script-a/evidence/final-deployment-duration.txt b/tests/script-a/evidence/final-deployment-duration.txt
+new file mode 100644
+index 0000000..04c708b
+--- /dev/null
++++ b/tests/script-a/evidence/final-deployment-duration.txt
+@@ -0,0 +1 @@
++final_deployment_elapsed_seconds=1.81
+diff --git a/tests/script-a/evidence/final-http-health.txt b/tests/script-a/evidence/final-http-health.txt
+new file mode 100644
+index 0000000..a26ff89
+--- /dev/null
++++ b/tests/script-a/evidence/final-http-health.txt
+@@ -0,0 +1 @@
++healthy
+diff --git a/tests/script-a/evidence/final-http-index.txt b/tests/script-a/evidence/final-http-index.txt
+new file mode 100644
+index 0000000..88cb007
+--- /dev/null
++++ b/tests/script-a/evidence/final-http-index.txt
+@@ -0,0 +1 @@
++LogOps P02 fixture
+diff --git a/tests/script-a/evidence/final-report.md b/tests/script-a/evidence/final-report.md
+new file mode 100644
+index 0000000..9ef7249
+--- /dev/null
++++ b/tests/script-a/evidence/final-report.md
+@@ -0,0 +1,5 @@
++# P02 LogOps Report
++
++- log: `/home/sfc/projects/unix-final/linux-group-assignment/tests/script-a/data/access.log`
++- top_n: 3
++- total_records: 2
+diff --git a/tests/script-a/evidence/final-summary.csv b/tests/script-a/evidence/final-summary.csv
+new file mode 100644
+index 0000000..0540e4f
+--- /dev/null
++++ b/tests/script-a/evidence/final-summary.csv
+@@ -0,0 +1,3 @@
++metric,value
++total_records,2
++top_n,3
+diff --git a/tests/script-a/init.sh b/tests/script-a/init.sh
+new file mode 100755
+index 0000000..2e3571c
+--- /dev/null
++++ b/tests/script-a/init.sh
+@@ -0,0 +1,118 @@
++#!/usr/bin/env bash
++set -Eeuo pipefail
++IFS=$'\n\t'
++
++SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
++ENV_EXAMPLE="$SCRIPT_DIR/.env.example"
++ENV_FILE="$SCRIPT_DIR/.env"
++
++usage() {
++    cat <<'EOF'
++用法: ./init.sh [--help]
++
++在项目目录创建 data/logs、out、conf，并从 .env.example 生成 .env。
++已有 .env 时保持原文件不变。
++EOF
++}
++
++fail() {
++    local message=$1
++    local code=${2:-1}
++    printf '错误: %s\n' "$message" >&2
++    exit "$code"
++}
++
++while (($# > 0)); do
++    case "$1" in
++        --help|-h)
++            usage
++            exit 0
++            ;;
++        *)
++            usage >&2
++            fail "不支持的参数: $1" 2
++            ;;
++    esac
++done
++
++if ! command -v bash >/dev/null 2>&1; then
++    fail '缺少依赖: Bash' 1
++fi
++if ! command -v docker >/dev/null 2>&1; then
++    fail '缺少依赖: Docker' 1
++fi
++compose_version=''
++if ! compose_version=$(docker compose version --short 2>/dev/null); then
++    fail '缺少依赖: Docker Compose v2（需要 docker compose）' 1
++fi
++if [[ ! "$compose_version" =~ ^v?([0-9]+)\. ]]; then
++    fail "无法识别 Docker Compose 主版本: $compose_version" 1
++fi
++compose_major=${BASH_REMATCH[1]}
++if ((compose_major < 2)); then
++    fail "Docker Compose 主版本必须为 2 或更高，当前为: $compose_version" 1
++fi
++if ! command -v awk >/dev/null 2>&1; then
++    fail '缺少依赖: awk' 1
++fi
++
++if ! mkdir -p "$SCRIPT_DIR/data/logs" "$SCRIPT_DIR/out" "$SCRIPT_DIR/conf"; then
++    fail '无法创建 data/logs、out 或 conf 初始化目录' 1
++fi
++
++if [[ -L "$ENV_FILE" && ! -e "$ENV_FILE" ]] || [[ -e "$ENV_FILE" && ! -f "$ENV_FILE" ]]; then
++    fail ".env 路径已被非普通文件占用: $ENV_FILE" 1
++fi
++if [[ -f "$ENV_FILE" ]]; then
++    printf '.env 已存在，跳过\n'
++    exit 0
++fi
++
++[[ -f "$ENV_EXAMPLE" ]] || fail "找不到配置模板: $ENV_EXAMPLE" 1
++
++generate_password() {
++    local generated=''
++    if command -v openssl >/dev/null 2>&1 && generated=$(openssl rand -hex 24); then
++        :
++    else
++        generated=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
++    fi
++    [[ ${#generated} -ge 32 ]] || fail '无法生成足够长度的随机密码' 1
++    printf '%s\n' "${generated:0:32}"
++}
++
++mapfile -t password_keys < <(awk -F= '
++    /^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*_PASSWORD[[:space:]]*=/ {
++        key=$1
++        gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
++        print key
++    }
++' "$ENV_EXAMPLE")
++(( ${#password_keys[@]} > 0 )) || fail '.env.example 中没有可替换的 *_PASSWORD 变量' 1
++
++declare -A password_values=()
++for password_key in "${password_keys[@]}"; do
++    password_values["$password_key"]=$(generate_password)
++done
++
++umask 077
++tmp_env=$(mktemp "$SCRIPT_DIR/.env.tmp.XXXXXX")
++cleanup() {
++    rm -f -- "$tmp_env"
++}
++trap cleanup EXIT
++
++while IFS= read -r line || [[ -n "$line" ]]; do
++    if [[ "$line" =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*= ]]; then
++        key=${BASH_REMATCH[1]}
++        if [[ ${password_values[$key]+set} == set ]]; then
++            printf '%s=%s\n' "$key" "${password_values[$key]}" >> "$tmp_env"
++            continue
++        fi
++    fi
++    printf '%s\n' "$line" >> "$tmp_env"
++done < "$ENV_EXAMPLE"
++
++mv -- "$tmp_env" "$ENV_FILE"
++trap - EXIT
++printf '初始化完成: %s\n' "$ENV_FILE"
+diff --git a/tests/script-a/server.sh b/tests/script-a/server.sh
+new file mode 100755
+index 0000000..2009645
+--- /dev/null
++++ b/tests/script-a/server.sh
+@@ -0,0 +1,16 @@
++#!/bin/sh
++set -eu
++mkdir -p /www /data /etc/nginx/conf.d
++echo healthy > /www/healthz
++echo LogOps P02 fixture > /www/index.html
++touch /data/web-started
++cat > /etc/nginx/conf.d/default.conf <<'EOF'
++server {
++    listen 8080;
++    root /www;
++    location / {
++        try_files $uri $uri/ =404;
++    }
++}
++EOF
++exec nginx -g 'daemon off;'

@@ -1,0 +1,4 @@
+NAME                    IMAGE                                                                     COMMAND                  SERVICE   CREATED              STATUS                        PORTS
+p03-script-a-db-1       sha256:694483fd6fcce7331ecfe13a37ef1ae1f0c67efbc2ae8b6b3d2d8947a704be6d   "/docker-entrypoint.…"   db        6 minutes ago        Up About a minute (healthy)   80/tcp, 8080/tcp
+p03-script-a-web-1      sha256:694483fd6fcce7331ecfe13a37ef1ae1f0c67efbc2ae8b6b3d2d8947a704be6d   "/docker-entrypoint.…"   web       6 minutes ago        Up 6 minutes (healthy)        80/tcp, 127.0.0.1:18082->8080/tcp
+p03-script-a-worker-1   sha256:f8f675a5869eebce86df601f3a96d244080caa85545291c9ce5fd06e0a95a015   "/docker-entrypoint.…"   worker    About a minute ago   Up About a minute (healthy)   80/tcp, 8080/tcp

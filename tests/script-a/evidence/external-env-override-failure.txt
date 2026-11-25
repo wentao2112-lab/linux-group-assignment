@@ -1,0 +1,33 @@
+[1/4] 读取部署前服务状态...
+[2/4] 构建 Compose 服务...
+time="2026-11-25T10:53:55+08:00" level=warning msg="Docker Compose is configured to build using Bake, but buildx isn't installed"
+#0 building with "default" instance using docker driver
+
+#1 [web internal] load build definition from Dockerfile
+#1 transferring dockerfile: 229B done
+#1 DONE 0.0s
+
+#2 [web internal] load metadata for docker.io/library/nginx:latest
+#2 DONE 0.0s
+
+#3 [web internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [web 1/4] FROM docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82
+#4 resolve docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82 0.0s done
+#4 CACHED
+
+#5 [web internal] load build context
+#5 transferring context: 31B done
+#5 DONE 0.0s
+
+#6 [web 2/4] RUN if [ "1" = "1" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi
+#6 1.130 intentional P02 build failure
+#6 ERROR: process "/bin/sh -c if [ \"$BUILD_FAIL\" = \"1\" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi" did not complete successfully: exit code: 23
+------
+ > [web 2/4] RUN if [ "1" = "1" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi:
+1.130 intentional P02 build failure
+------
+failed to solve: process "/bin/sh -c if [ \"$BUILD_FAIL\" = \"1\" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi" did not complete successfully: exit code: 23
+部署失败：构建阶段失败；部署前服务状态未改变。
