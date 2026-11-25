@@ -1,0 +1,12 @@
+.env
+.env.tmp.*
+.p02-deploy-output.*
+reports/*
+!reports/.gitkeep
+out/*
+!out/.gitkeep
+conf/*
+!conf/.gitkeep
+data/web-started
+data/worker-started
+data/db-started

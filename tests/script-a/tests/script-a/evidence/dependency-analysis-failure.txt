@@ -1,0 +1,67 @@
+[1/4] 读取部署前服务状态...
+[2/4] 构建 Compose 服务...
+time="2026-11-25T10:55:02+08:00" level=warning msg="Docker Compose is configured to build using Bake, but buildx isn't installed"
+#0 building with "default" instance using docker driver
+
+#1 [web internal] load build definition from Dockerfile
+#1 transferring dockerfile: 229B done
+#1 DONE 0.0s
+
+#2 [web internal] load metadata for docker.io/library/nginx:latest
+#2 DONE 0.0s
+
+#3 [web internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [web 1/4] FROM docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82
+#4 resolve docker.io/library/nginx:latest@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82 0.0s done
+#4 DONE 0.0s
+
+#5 [web internal] load build context
+#5 transferring context: 31B done
+#5 DONE 0.0s
+
+#6 [web 2/4] RUN if [ "0" = "1" ]; then echo 'intentional P02 build failure' >&2; exit 23; fi
+#6 CACHED
+
+#7 [web 3/4] COPY server.sh /server.sh
+#7 CACHED
+
+#8 [web 4/4] RUN chmod 755 /server.sh
+#8 CACHED
+
+#9 [web] exporting to image
+#9 exporting layers done
+#9 exporting manifest sha256:7ace3d5c10064b3d3d5201a0bfb8fcb9779a966e63c3fba93ec6183f8f1ab0c4 done
+#9 exporting config sha256:b9c58d084c316fe028cc8b0a847ca546c3e12d16c4cc67fb9a6afc8f8ddcb384 0.0s done
+#9 exporting attestation manifest sha256:5bfedfa86c64703ad2ed0bfd9f319b65c0f969ecbd640586afba81c60ecb69d3 0.0s done
+#9 exporting manifest list sha256:3c2f58c28648eda5fb61ed83a7a6287c6b7f682f03ec66b2469fed1c83fa0caf done
+#9 naming to docker.io/library/p03-script-a-fixture:local done
+#9 unpacking to docker.io/library/p03-script-a-fixture:local 0.0s done
+#9 DONE 0.1s
+
+#10 [web] resolving provenance for metadata file
+#10 DONE 0.0s
+ web  Built
+[3/4] 启动服务（--no-recreate）...
+ Network p03-script-a-new2_default  Creating
+ Network p03-script-a-new2_default  Created
+ Container p03-script-a-new2-db-1  Creating
+ Container p03-script-a-new2-worker-1  Creating
+ Container p03-script-a-new2-worker-1  Created
+ Container p03-script-a-new2-db-1  Created
+ Container p03-script-a-new2-web-1  Creating
+ Container p03-script-a-new2-web-1  Created
+ Container p03-script-a-new2-worker-1  Starting
+ Container p03-script-a-new2-db-1  Starting
+ Container p03-script-a-new2-db-1  Started
+ Container p03-script-a-new2-db-1  Waiting
+ Container p03-script-a-new2-worker-1  Started
+ Container p03-script-a-new2-db-1  Healthy
+ Container p03-script-a-new2-web-1  Starting
+ Container p03-script-a-new2-web-1  Started
+[4/4] 等待服务 healthy 并生成报告...
+intentional P02 analysis failure
+部署失败：分析阶段失败；已有 report.md 和 summary.csv 保持不变。
+回滚完成；部署前运行中的容器未停止，数据卷和已有报告未删除。

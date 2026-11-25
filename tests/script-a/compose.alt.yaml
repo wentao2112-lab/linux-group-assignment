@@ -1,0 +1,51 @@
+services:
+  web:
+    build:
+      context: .
+      args:
+        BUILD_FAIL: "${P02_BUILD_FAIL:-0}"
+    image: p03-script-a-fixture:local
+    env_file:
+      - .env
+    command: ["/server.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${ACCESS_HOST:-127.0.0.1}:${ACCESS_PORT:-18080}:8080"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /www/healthz"]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+      start_period: 1s
+
+  db:
+    image: p03-script-a-fixture:local
+    env_file:
+      - .env
+    command: ["/bin/sh", "-c", "mkdir -p /data; touch /data/db-started; exec sleep 3600"]
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /data/db-started"]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+      start_period: 1s
+
+  worker:
+    image: p03-script-a-fixture:local
+    env_file:
+      - .env
+    command: ["/bin/sh", "-c", "mkdir -p /data; touch /data/worker-started; exec sleep 3600"]
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "test \"${P02_HEALTH_MODE:-ok}\" = ok"]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+      start_period: ${P02_HEALTH_START_PERIOD:-1}s
