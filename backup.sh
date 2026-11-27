@@ -454,7 +454,7 @@ verify_outer() {
     [[ -f $archive ]] || die 4 "归档不存在：$archive"
     if [[ -f "$archive.sha256" ]]; then
         local name; name=$(basename "$archive")
-        ( cd "$(dirname "$archive")" && sha256sum -c "$name.sha256" --quiet ) \
+        ( cd "$(dirname "$archive")" && sha256sum -c "$name.sha256" >/dev/null 2>&1 ) \
             || die 4 "归档整体 sha256 不匹配（文件被改动或传输损坏）：$archive"
         ok "整体 sha256 一致"
     else
@@ -468,7 +468,7 @@ verify_members() {
     local dir=$1
     [[ -f $dir/MANIFEST.txt ]] || die 4 "缺少 MANIFEST.txt（不是 backup.sh 生成的归档）"
     [[ -f $dir/SHA256SUMS ]]   || die 4 "缺少 SHA256SUMS（归档不完整）"
-    ( cd "$dir" && sha256sum -c SHA256SUMS --quiet ) \
+    ( cd "$dir" && sha256sum -c SHA256SUMS >/dev/null 2>&1 ) \
         || die 4 "成员校验和不一致（归档已损坏或被改动）"
     ok "成员校验和全部一致"
 }

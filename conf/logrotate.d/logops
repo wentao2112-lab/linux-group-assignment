@@ -14,21 +14,37 @@
 #
 # 验证（不需要 sudo，用临时 state 模拟）：
 #   ./tests/verify-log-rotation.sh
+#
+# ⚠️ 注意：logrotate 的指令**不支持行尾注释**（`rotate 7  # 保留 7 份` 会把
+#    注释当成参数，报 bad rotation count）。所以本文件里所有注释都单独成行。
 # =============================================================================
 
 __LOGOPS_ROOT__/data/logs/*.log
 __LOGOPS_ROOT__/out/*.log
 {
-    daily              # 每天轮转一次（由 /etc/cron.daily/logrotate 触发）
-    rotate 7           # 只保留 7 份历史 —— 对应「7 天保留」
-    dateext            # 归档名带日期：access.log-20261126.gz，按日期找得到
+    # 每天轮转一次（由 /etc/cron.daily/logrotate 触发）
+    daily
+
+    # 只保留 7 份历史 —— 对应「7 天保留」
+    rotate 7
+
+    # 归档名带日期：access.log-20261126.gz，按名称就能定位
+    dateext
     dateformat -%Y%m%d
-    compress           # 轮转后立刻 gzip，省磁盘
-    delaycompress      # 最近一份先不压，方便 tail 看最新历史
-    missingok          # 文件不存在不报错（脚本还没跑过也不影响）
-    notifempty         # 空文件不轮转
-    copytruncate       # 复制后清空原文件：analyze.sh 可能正打开着它，避免换 inode 后写丢
-    create 0640        # 新建日志的权限；属主沿用执行者（cron 里是 root）
+
+    # 轮转后立刻 gzip，省磁盘；最近一份先不压，方便 tail 看最新历史
+    compress
+    delaycompress
+
+    # 文件不存在不报错（新装环境也能跑）；空文件不轮转
+    missingok
+    notifempty
+
+    # 复制后清空原文件：analyze.sh 可能正打开着它，避免换 inode 后写丢
+    copytruncate
+
+    # 新建日志的权限；属主沿用执行者（cron 里是 root）
+    create 0640
 
     # 不写 su root root：cron 已用 root 执行，无需切身份；
     # 去掉后普通用户也能 logrotate -f 做演练（见 tests/verify-log-rotation.sh）。
