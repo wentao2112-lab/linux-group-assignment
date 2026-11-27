@@ -55,3 +55,71 @@ report:
 	$(call require_make_value,TOP_N)
 	$(call require_make_value,REPORT_DIR)
 	cd "$(ROOT)" && bash "$(ANALYZE_SCRIPT_PATH)" --log "$(LOG_PATH_VALUE)" --top "$(TOP_N)" --out "$(REPORT_DIR_PATH)"
+
+
+# =============================================================================
+# 容器与镜像模块（M3/M4 + 选做①③⑤）—— 由杨溪源维护
+# 复用上面的 COMPOSE_PROJECT_NAME / COMPOSE_FILE，保证与 deploy.sh 操作同一个项目
+# =============================================================================
+DC := docker compose --project-name "$(COMPOSE_PROJECT_NAME)" --project-directory "$(ROOT)" -f "$(COMPOSE_FILE_PATH)"
+
+.PHONY: env ps health logs shell db-shell down destroy verify size backup \
+        backup-list restore drill rotate offline lint clean
+
+env: ## 生成 .env（调用 init.sh，不覆盖已有文件）
+	cd "$(ROOT)" && ./init.sh
+
+ps: ## 查看服务状态（含健康）
+	$(DC) ps
+
+health: ## 打印 web/db 健康状态
+	@printf 'web : %s\n' "$$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' logops-web 2>/dev/null || echo missing)"
+	@printf 'db  : %s\n' "$$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' logops-db 2>/dev/null || echo missing)"
+
+logs: ## 跟踪 web 日志
+	$(DC) logs -f --tail=100 web
+
+shell: ## 进 web 容器（验证非 root）
+	$(DC) exec web sh
+
+db-shell: ## 进数据库客户端
+	$(DC) exec db sh -lc 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" "$$MARIADB_DATABASE"'
+
+down: ## 停止并删除容器（保留卷与宿主目录数据）
+	$(DC) down
+
+destroy: ## 【危险】连数据卷一起删
+	@printf '\033[31m即将删除数据库卷 logops_db_data，输入 yes 继续：\033[0m '; read ans; [ "$$ans" = "yes" ] || { echo 已取消; exit 1; }
+	$(DC) down -v
+
+verify: ## 容器模块一键验收（生成 docs/验收记录-实测.md）
+	cd "$(ROOT)" && ./tests/verify-container.sh
+
+size: ## 重建镜像并刷新体积对比表（docs/02-镜像体积对比.md）
+	cd "$(ROOT)" && ./tests/measure-images.sh
+
+backup: ## 全量备份（db + logs + report）
+	cd "$(ROOT)" && ./backup.sh
+
+backup-list: ## 列出已有备份
+	cd "$(ROOT)" && ./backup.sh --list
+
+restore: ## 恢复：make restore ARCHIVE=backups/xxx.tar.gz
+	@test -n "$(ARCHIVE)" || { printf '用法: make restore ARCHIVE=backups/logops-all-xxx.tar.gz\n'; exit 2; }
+	cd "$(ROOT)" && ./backup.sh --restore "$(ARCHIVE)" --yes
+
+drill: ## 备份恢复演练（生成 docs/03-备份恢复演练记录.md）
+	cd "$(ROOT)" && ./tests/backup-drill.sh
+
+rotate: ## 验证日志按天轮转 + 7 天保留
+	cd "$(ROOT)" && ./tests/verify-log-rotation.sh
+
+offline: ## 导出离线镜像包到 dist/images/
+	cd "$(ROOT)" && ./scripts/prepare-offline.sh
+
+lint: ## ShellCheck 全量检查
+	@command -v shellcheck >/dev/null || { printf '未安装 shellcheck：sudo apt install shellcheck\n'; exit 3; }
+	cd "$(ROOT)" && shellcheck -x backup.sh docker/*.sh scripts/*.sh tests/*.sh
+
+clean: ## 清理演练/构建临时产物（不删数据）
+	rm -rf "$(ROOT)out/verify" "$(ROOT)out/build-logs" "$(ROOT)out/drill"
