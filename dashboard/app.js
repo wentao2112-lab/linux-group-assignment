@@ -58,7 +58,8 @@ function parseMetricCSV(text) {
   };
 
   return {
-    generated_at: '（来自 summary.csv）',
+    csv_mode: true,                     // 退化模式：只有 4 个 KPI 可用
+    generated_at: '',                  // analyze.sh 不写墙钟时间（保证同输入同输出）
     total: pick('total', '总请求', '总请求数', 'requests'),
     unique_ips: pick('unique_ips', '独立ip', '独立IP', 'ips'),
     five_xx: pick('5xx', '5xx 错误', '5xx错误数'),
@@ -96,13 +97,23 @@ function render(data) {
   $('kpi-total').textContent = data.total === null || data.total === undefined ? '—' : fmt(data.total);
   $('kpi-ips').textContent = data.unique_ips === null || data.unique_ips === undefined ? '—' : fmt(data.unique_ips);
   $('kpi-5xx').textContent = data.total ? ((five / total) * 100).toFixed(2) + '%' : fmt(five);
-  $('kpi-peak').textContent = data.peak_hour ? data.peak_hour + ' 时' : '—';
+  // 统一成两位：JSON 里是 "09"，CSV 里被 Number() 过变成 9 —— 都补成 09
+  $('kpi-peak').textContent = (data.peak_hour === null || data.peak_hour === undefined || data.peak_hour === '')
+    ? '—'
+    : String(data.peak_hour).padStart(2, '0') + ' 时';
 
+  // analyze.sh 有意不写 generated_at（Issue 要求「同输入同输出」），
+  // 所以这里用 log_file 兜底，避免右上角留一片空白。
   $('source').textContent = data.demo
     ? '⚠ 样例数据（非真实分析结果）'
-    : (data.generated_at ? '生成于 ' + data.generated_at : '');
+    : (data.generated_at
+        ? '生成于 ' + data.generated_at
+        : (data.log_file ? '来源：' + short(data.log_file, 38) : '实时读取'));
   if (data.demo) {
     $('hint').textContent = '当前展示的是 tests/fixtures/summary.sample.json 的样例数据，仅用于前端联调。';
+  } else if (data.csv_mode) {
+    $('hint').textContent = '当前只读到 summary.csv（退化模式）：总请求 / 独立 IP / 5xx 占比 / 高峰时段可用；'
+      + 'TOP10、状态码分布、小时趋势需要 out/summary.json 一并发布。';
   } else if (data.log_file) {
     $('hint').textContent = '数据来源：' + data.log_file;
   }
