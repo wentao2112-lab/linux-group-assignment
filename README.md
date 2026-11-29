@@ -28,6 +28,7 @@
 - `docs/`：设计说明、接口约定、验收记录、答辩问答、使用手册
 
 ```bash
+make sample-logs  # 生成 10 万行样例日志 → data/logs/access.log（部署前必须先有它）
 make verify   # 容器模块一键验收（docs/验收记录-实测.md）
 make size     # 实测镜像体积（docs/02-镜像体积对比.md）
 make drill    # 备份恢复演练（docs/03-备份恢复演练记录.md）

@@ -64,7 +64,7 @@ report:
 DC := docker compose --project-name "$(COMPOSE_PROJECT_NAME)" --project-directory "$(ROOT)" -f "$(COMPOSE_FILE_PATH)"
 
 .PHONY: env ps health logs shell db-shell down destroy verify size backup \
-        backup-list restore drill rotate offline lint clean
+        backup-list restore drill rotate offline lint clean sample-logs
 
 env: ## 生成 .env（调用 init.sh，不覆盖已有文件）
 	cd "$(ROOT)" && ./init.sh
@@ -123,3 +123,6 @@ lint: ## ShellCheck 全量检查
 
 clean: ## 清理演练/构建临时产物（不删数据）
 	rm -rf "$(ROOT)out/verify" "$(ROOT)out/build-logs" "$(ROOT)out/drill"
+
+sample-logs: ## 生成 10 万行样例访问日志（data/logs/access.log）
+	cd "$(ROOT)" && ./scripts/gen-sample-logs.sh
