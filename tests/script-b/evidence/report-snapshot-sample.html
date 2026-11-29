@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>访问日志看板 · logops</title>
+<title>访问日志报告快照 · logops</title>
 <style>
  body{margin:0;background:#f5f6f8;color:#1f2328;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
  header{background:#24292f;color:#fff;padding:16px 24px}
@@ -22,7 +22,7 @@
 </style>
 </head>
 <body>
-<header><h1>访问日志看板 · logops</h1></header>
+<header><h1>访问日志报告快照 · logops</h1></header>
 <main>
   <div class="cards">
     <div class="card"><div class="k">总请求数</div><div class="v">20</div></div>
@@ -81,6 +81,6 @@
     </tbody></table>
   </section>
 </main>
-<footer>数据来源：本次分析同时生成的 summary.csv 与 report.md，三者数值同源</footer>
+<footer>离线快照：数值由 analyze.sh 在生成 report.md / summary.csv / summary.json 的同一趟计算中内嵌，四者同源。<br>正式看板由容器的 <code>/dashboard/</code> 提供（读取 summary.json），本页在无容器或断网时使用。</footer>
 </body>
 </html>

@@ -18,6 +18,6 @@ TMP=$(mktemp -d)
 bash analyze.sh --log tests/script-b/data/sample-access.log --top 3 --out "$TMP" >/dev/null 2>&1
 cp "$TMP/report.md" "$EV/report-sample.md"
 cp "$TMP/summary.csv" "$EV/summary-sample.csv"
-cp "$TMP/dashboard.html" "$EV/dashboard-sample.html"
+cp "$TMP/report-snapshot.html" "$EV/report-snapshot-sample.html"
 rm -rf "$TMP"
 echo "三件产物已复制到 $EV"

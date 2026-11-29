@@ -2,6 +2,7 @@
 
 - 日志文件：`tests/script-b/data/sample-access.log`
 - 总行数：20
+- 离线快照：`report-snapshot.html`（同目录，双击可看，无需服务器）
 - TOP N：3
 
 ## 1. 总览

@@ -1,9 +1,9 @@
-已生成 100000 行 -> C:/Users/王佳琪/AppData/Local/Temp/tmp.qm7HTde5JR/big.log
+已生成 100000 行 -> C:/Users/王佳琪/AppData/Local/Temp/tmp.GIMhzZM2bf/big.log
 == 分析 10 万行 ==
-[22:10:57] 分析完成：总请求 100000，独立 IP 2400，5xx 990
-[22:10:57] 报告已生成：/tmp/tmp.qm7HTde5JR/out/report.md
-[22:10:57] 汇总已生成：/tmp/tmp.qm7HTde5JR/out/summary.csv
-[22:10:57] 看板已生成：/tmp/tmp.qm7HTde5JR/out/dashboard.html
+[22:14:07] 分析完成：总请求 100000，独立 IP 2400，5xx 990
+[22:14:07] 报告已生成：/tmp/tmp.GIMhzZM2bf/out/report.md
+[22:14:07] 汇总已生成：/tmp/tmp.GIMhzZM2bf/out/summary.csv
+[22:14:07] 离线快照已生成：/tmp/tmp.GIMhzZM2bf/out/report-snapshot.html
 耗时: 5 秒
 
 == 独立 Python 实现交叉校验 ==
@@ -68,16 +68,17 @@
 结果: 全部一致，误差为 0（共 0 项不符）
 
 == 产物大小 ==
-2418 /tmp/tmp.qm7HTde5JR/out/report.md
- 918 /tmp/tmp.qm7HTde5JR/out/summary.csv
-6505 /tmp/tmp.qm7HTde5JR/out/dashboard.html
-9841 total
+2506 /tmp/tmp.GIMhzZM2bf/out/report.md
+ 918 /tmp/tmp.GIMhzZM2bf/out/summary.csv
+wc: /tmp/tmp.GIMhzZM2bf/out/dashboard.html: No such file or directory
+3424 total
 
 == report.md 前 14 行 ==
 # 访问日志分析报告
 
-- 日志文件：`/tmp/tmp.qm7HTde5JR/big.log`
+- 日志文件：`/tmp/tmp.GIMhzZM2bf/big.log`
 - 总行数：100000
+- 离线快照：`report-snapshot.html`（同目录，双击可看，无需服务器）
 - TOP N：10
 
 ## 1. 总览
@@ -87,4 +88,3 @@
 | 总请求数 | 100000 |
 | 独立 IP 数 | 2400 |
 | 5xx 响应数 | 990 |
-| 5xx 占比 | 0.99% |

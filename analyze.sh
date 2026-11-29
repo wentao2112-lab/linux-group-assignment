@@ -144,6 +144,7 @@ PEAK_HOUR=$(printf '%s' "$PEAK_LINE" | awk -F'\t' '{printf "%s时(%d次)", $1, $
   printf '# 访问日志分析报告\n\n'
   printf -- '- 日志文件：`%s`\n' "$LOG"
   printf -- '- 总行数：%d\n' "$LINES"
+  printf -- '- 离线快照：`report-snapshot.html`（同目录，双击可看，无需服务器）\n'
   printf -- '- TOP N：%d\n\n' "$TOP"
 
   printf '## 1. 总览\n\n'
@@ -257,7 +258,9 @@ PEAK_HOUR=$(printf '%s' "$PEAK_LINE" | awk -F'\t' '{printf "%s时(%d次)", $1, $
   printf '}\n'
 } > "$OUT/summary.json"
 
-# ---------- dashboard.html（选做④：静态看板，数值与 summary.csv 同源） ----------
+# ---------- report-snapshot.html（离线快照：数值内嵌，双击即可查看，不需服务器） ----------
+# 与 dashboard/ 的分工：仓库里的 dashboard/ 是正式看板，经 nginx 提供、靠 fetch 读 summary.json；
+# 本文件是 analyze.sh 附带生成的离线快照，用于断网、无容器或 deploy 未发布 json 时快速核对指标。
 HTML_TOP=$(printf '%s\n' "${TOP_LIST:-}" | awk -F'\t' '
   function esc(s) { gsub(/&/, "&amp;", s); gsub(/</, "&lt;", s); gsub(/>/, "&gt;", s); return s }
   NF { printf "<tr><td>%d</td><td>%s</td><td>%d</td></tr>\n", NR, esc($2), $1 }')
@@ -290,7 +293,7 @@ HTML_FIVEXX=${HTML_FIVEXX:-'<tr><td colspan="3">无数据</td></tr>'}
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>访问日志看板 · logops</title>
+<title>访问日志报告快照 · logops</title>
 <style>
  body{margin:0;background:#f5f6f8;color:#1f2328;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
  header{background:#24292f;color:#fff;padding:16px 24px}
@@ -309,7 +312,7 @@ HTML_FIVEXX=${HTML_FIVEXX:-'<tr><td colspan="3">无数据</td></tr>'}
 </style>
 </head>
 <body>
-<header><h1>访问日志看板 · logops</h1></header>
+<header><h1>访问日志报告快照 · logops</h1></header>
 <main>
   <div class="cards">
     <div class="card"><div class="k">总请求数</div><div class="v">$TOTAL</div></div>
@@ -338,13 +341,13 @@ $HTML_HOUR
     </tbody></table>
   </section>
 </main>
-<footer>数据来源：本次分析同时生成的 summary.csv 与 report.md，三者数值同源</footer>
+<footer>离线快照：数值由 analyze.sh 在生成 report.md / summary.csv / summary.json 的同一趟计算中内嵌，四者同源。<br>正式看板由容器的 <code>/dashboard/</code> 提供（读取 summary.json），本页在无容器或断网时使用。</footer>
 </body>
 </html>
 EOF
-} > "$OUT/dashboard.html"
+} > "$OUT/report-snapshot.html"
 
 log "分析完成：总请求 $TOTAL，独立 IP $IPS，5xx $FIVEXX"
 log "报告已生成：$OUT/report.md"
 log "汇总已生成：$OUT/summary.csv"
-log "看板已生成：$OUT/dashboard.html"
+log "离线快照已生成：$OUT/report-snapshot.html"

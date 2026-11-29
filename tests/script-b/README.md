@@ -55,7 +55,8 @@ bash tests/script-b/run_big_check.sh
 | --- | --- |
 | `out/report.md` | 六类指标报表（Markdown 表格） |
 | `out/summary.csv` | 长表 `类别,项目,数值`，带 UTF-8 BOM，Excel 直接打开不乱码 |
-| `out/dashboard.html` | 选做④静态看板，自包含无外部依赖，数值与 summary.csv 同批次同源 |
+| `out/summary.json` | 结构化数据，供仓库内 `dashboard/` 看板读取 |
+| `out/report-snapshot.html` | 离线快照，数值内嵌、双击可看；供断网/无容器/未发布 json 时核对指标 |
 
 ## 四、与 Script A 的对接
 

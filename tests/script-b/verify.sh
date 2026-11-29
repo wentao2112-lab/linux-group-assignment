@@ -64,10 +64,10 @@ bash analyze.sh --log "$SAMPLE" --top 3 --out "$OUT2" >/dev/null 2>&1
 expect "重复写同一目录行数不变" "$before" "$(awk 'END{print NR}' "$OUT2/summary.csv")"
 
 echo
-echo "== 4. 看板页面与数据源一致 =="
-cards=$(grep -o '<div class="v">[^<]*</div>' "$OUT/dashboard.html" 2>/dev/null | sed 's/<[^>]*>//g' | paste -sd'|' -)
+echo "== 4. 离线快照与数据源一致 =="
+cards=$(grep -o '<div class="v">[^<]*</div>' "$OUT/report-snapshot.html" 2>/dev/null | sed 's/<[^>]*>//g' | paste -sd'|' -)
 want="$(csvval total)|$(csvval unique_ips)|$(csvval 5xx)|09时(8次)"
-expect "看板卡片数值" "$want" "$cards"
+expect "快照卡片数值" "$want" "$cards"
 
 echo
 echo "== 5. 参数、退出码与异常输入 =="
