@@ -1,0 +1,31 @@
+# =============================================================================
+# 【仅用于体积对比】优化前的写法：单阶段 + Debian 基础镜像 + 构建工具留在镜像里
+#
+# 这不是交付用的 Dockerfile，只为在报告里给出「优化前 / 优化后」的实测数字：
+#     docker build -f Dockerfile.legacy -t logops-web:legacy .
+#     docker images logops-web --format 'table {{.Repository}}:{{.Tag}}\t{{.Size}}'
+#
+# 它复现的正是常见的「能跑就行」写法：
+#   1. 基础镜像用 debian 版 nginx（约 190MB，含 apt 缓存与 man 文档）
+#   2. 装 curl / netcat 等调试工具，且不清理
+#   3. 以 root 运行（默认行为），进程拥有全部 capability
+#   4. 构建期没有校验，配置错误只能在运行期发现
+# =============================================================================
+FROM nginx:1.27
+
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends curl netcat-openbsd procps; \
+    rm -rf /var/lib/apt/lists/*
+
+COPY conf/nginx.conf       /etc/nginx/nginx.conf
+COPY conf/conf.d/          /etc/nginx/conf.d/
+COPY dashboard/            /usr/share/nginx/html/dashboard/
+
+# 与优化后版本同一份配置，便于「同配置、只变基础镜像与构建方式」的对照
+EXPOSE 8080
+
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
+    CMD curl -fsS -o /dev/null http://127.0.0.1:8080/healthz || exit 1
+
+CMD ["nginx", "-g", "daemon off;"]

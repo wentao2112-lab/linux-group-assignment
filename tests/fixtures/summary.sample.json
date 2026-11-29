@@ -1,0 +1,44 @@
+{
+  "demo": true,
+  "_note": "仅用于前端联调的样例数据：不是真实分析结果，禁止当作验收数据提交。正式数据由 analyze.sh 生成到 out/summary.json 或 out/summary.csv。",
+  "generated_at": "（样例数据）",
+  "log_file": "tests/fixtures/summary.sample.json",
+  "total": 100000,
+  "unique_ips": 8421,
+  "five_xx": 1203,
+  "peak_hour": "14",
+  "top_pages": [
+    { "url": "/course/linux/index.html", "count": 8123 },
+    { "url": "/course/linux/ch11.html", "count": 6210 },
+    { "url": "/course/linux/ch13.html", "count": 5402 },
+    { "url": "/static/app.js", "count": 4380 },
+    { "url": "/static/style.css", "count": 4311 },
+    { "url": "/course/linux/lab3.html", "count": 3902 },
+    { "url": "/login", "count": 3110 },
+    { "url": "/course/linux/faq.html", "count": 2874 },
+    { "url": "/api/summary", "count": 2210 },
+    { "url": "/favicon.ico", "count": 1902 }
+  ],
+  "status": {
+    "200": 94210,
+    "301": 2100,
+    "304": 1487,
+    "404": 1000,
+    "500": 903,
+    "503": 300
+  },
+  "hourly": [
+    { "hour": "00", "count": 1200 }, { "hour": "01", "count": 900 },
+    { "hour": "02", "count": 700 }, { "hour": "03", "count": 620 },
+    { "hour": "04", "count": 810 }, { "hour": "05", "count": 1500 },
+    { "hour": "06", "count": 2600 }, { "hour": "07", "count": 4100 },
+    { "hour": "08", "count": 6200 }, { "hour": "09", "count": 7400 },
+    { "hour": "10", "count": 8100 }, { "hour": "11", "count": 7900 },
+    { "hour": "12", "count": 5200 }, { "hour": "13", "count": 6800 },
+    { "hour": "14", "count": 9200 }, { "hour": "15", "count": 8600 },
+    { "hour": "16", "count": 7300 }, { "hour": "17", "count": 5400 },
+    { "hour": "18", "count": 3800 }, { "hour": "19", "count": 3200 },
+    { "hour": "20", "count": 2900 }, { "hour": "21", "count": 2400 },
+    { "hour": "22", "count": 1900 }, { "hour": "23", "count": 1500 }
+  ]
+}

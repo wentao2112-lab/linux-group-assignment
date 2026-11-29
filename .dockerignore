@@ -1,0 +1,20 @@
+# 构建上下文只保留镜像真正需要的东西：conf/ dashboard/ docker/
+# 减少上下文体积 = 更快的 build 与更小的误传风险（.env 绝不会进镜像）
+.git
+.gitignore
+.gitattributes
+.env
+.env.*
+backups
+out
+docs
+tests
+data
+compose.yml
+compose.override.yml
+Makefile
+*.md
+*.docx
+*.tar
+*.tar.gz
+node_modules
