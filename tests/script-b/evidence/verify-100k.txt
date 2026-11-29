@@ -1,0 +1,40 @@
+已生成 100000 行 -> C:/Users/王佳琪/AppData/Local/Temp/tmp.zZMgSHRqzB/big.log
+== 分析 10 万行 ==
+[21:59:35] 分析完成：总请求 100000，独立 IP 2400，5xx 990
+[21:59:35] 报告已生成：/tmp/tmp.zZMgSHRqzB/out/report.md
+[21:59:35] 汇总已生成：/tmp/tmp.zZMgSHRqzB/out/summary.csv
+[21:59:35] 看板已生成：/tmp/tmp.zZMgSHRqzB/out/dashboard.html
+耗时: 4 秒
+
+== 独立 Python 实现交叉校验 ==
+== 逐项比对（期望值由独立 Python 实现算出）==
+  OK   总请求数 = 100000
+  OK   独立IP数 = 2400
+  OK   5xx总数 = 990
+  OK   TOP10 URL 及次数 = [('/index.html', 30644), ('/course/list', 14351), ('/course/detail', 11137), ('/static/app.css', 9179), ('/static/app.js', 8265), ('/api/report/summary', 6987), ('/login', 5043), ('/favicon.ico', 4106), ('/download/lab.pdf', 3121), ('/admin/console', 2087)]
+  OK   状态码分布 = {'200': 88022, '304': 6068, '301': 1973, '404': 1969, '403': 978, '500': 598, '502': 301, '503': 91}
+  OK   按小时趋势(24格) = {'00': 587, '01': 538, '02': 527, '03': 502, '04': 1120, '05': 1600, '06': 3358, '07': 4955, '08': 6468, '09': 7151, '10': 6653, '11': 5971, '12': 5418, '13': 11043, '14': 7682, '15': 6675, '16': 5905, '17': 5393, '18': 4857, '19': 4306, '20': 3798, '21': 2725, '22': 1652, '23': 1116}
+
+结果: 6 类指标全部一致，误差为 0
+
+== 产物大小 ==
+ 2418 /tmp/tmp.zZMgSHRqzB/out/report.md
+ 1133 /tmp/tmp.zZMgSHRqzB/out/summary.csv
+ 6505 /tmp/tmp.zZMgSHRqzB/out/dashboard.html
+10056 total
+
+== report.md 前 14 行 ==
+# 访问日志分析报告
+
+- 日志文件：`/tmp/tmp.zZMgSHRqzB/big.log`
+- 总行数：100000
+- TOP N：10
+
+## 1. 总览
+
+| 指标 | 数值 |
+| --- | --- |
+| 总请求数 | 100000 |
+| 独立 IP 数 | 2400 |
+| 5xx 响应数 | 990 |
+| 5xx 占比 | 0.99% |

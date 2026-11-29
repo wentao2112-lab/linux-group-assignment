@@ -1,0 +1,41 @@
+== 1. 六类指标断言（期望值由人工逐个核算） ==
+  PASS  总请求数 = 20
+  PASS  独立IP数 = 5
+  PASS  5xx总数 = 3
+  PASS  访问高峰时段 = 09时(8次)
+  PASS  TOP1 /index.html = 10
+  PASS  TOP2 /api/status = 8
+  PASS  TOP3 /missing = 2
+  PASS  状态码 200 = 14
+  PASS  状态码 301 = 1
+  PASS  状态码 404 = 2
+  PASS  状态码 500 = 2
+  PASS  状态码 503 = 1
+  PASS  小时 09 = 8
+  PASS  小时 13 = 7
+  PASS  小时 22 = 5
+  PASS  小时 03(无请求) = 0
+
+== 2. 重复运行结果一致（不追加、不含时间戳） ==
+  PASS  report.md 两次运行完全一致
+  PASS  summary.csv 两次运行完全一致
+  PASS  重复写同一目录行数不变 = 37
+
+== 3. 看板与 summary.csv 数值一致 ==
+  PASS  看板卡片数值 = 20|5|3|09时(8次)
+  PASS  看板 TOP1 表格与 CSV 一致
+
+== 4. 参数、退出码与异常输入 ==
+  PASS  --help 退出码 = 0
+  PASS  缺 --log 退出码 = 2
+  PASS  未知参数 退出码 = 2
+  PASS  --top 非法 退出码 = 2
+  PASS  日志不存在 退出码 = 1
+  PASS  输出目录不可写 退出码 = 1
+
+== 5. 无 5xx 的日志仍能出报表 ==
+  PASS  无 5xx 日志 退出码 = 0
+  PASS  无 5xx 日志 5xx 计数 = 0
+  PASS  无 5xx 时报告给出明确说明
+
+结果: 30 通过, 0 失败
