@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>访问日志报告快照 · logops</title>
+<style>
+ body{margin:0;background:#f5f6f8;color:#1f2328;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+ header{background:#24292f;color:#fff;padding:16px 24px}
+ header h1{margin:0;font-size:18px;font-weight:600}
+ main{max-width:1080px;margin:0 auto;padding:24px}
+ .cards{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+ .card{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:14px 18px;min-width:140px;flex:1}
+ .card .k{font-size:12px;color:#57606a}
+ .card .v{font-size:24px;font-weight:600;margin-top:4px}
+ section{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:16px 18px;margin-bottom:16px}
+ section h2{margin:0 0 12px;font-size:15px}
+ table{border-collapse:collapse;width:100%;font-size:13px}
+ th,td{border-bottom:1px solid #eaeef2;padding:6px 8px;text-align:left}
+ th{color:#57606a;font-weight:600}
+ footer{text-align:center;color:#57606a;font-size:12px;padding:0 24px 28px}
+</style>
+</head>
+<body>
+<header><h1>访问日志报告快照 · logops</h1></header>
+<main>
+  <div class="cards">
+    <div class="card"><div class="k">总请求数</div><div class="v">20</div></div>
+    <div class="card"><div class="k">独立 IP 数</div><div class="v">5</div></div>
+    <div class="card"><div class="k">5xx 响应数</div><div class="v">3</div></div>
+    <div class="card"><div class="k">访问高峰时段</div><div class="v">09时(8次)</div></div>
+  </div>
+  <section><h2>TOP 3 URL</h2>
+    <table><thead><tr><th>#</th><th>URL</th><th>请求数</th></tr></thead><tbody>
+<tr><td>1</td><td>/index.html</td><td>10</td></tr>
+<tr><td>2</td><td>/api/status</td><td>8</td></tr>
+<tr><td>3</td><td>/missing</td><td>2</td></tr>
+    </tbody></table>
+  </section>
+  <section><h2>状态码分布</h2>
+    <table><thead><tr><th>状态码</th><th>请求数</th><th>占比</th></tr></thead><tbody>
+<tr><td>200</td><td>14</td><td>70.00%</td></tr>
+<tr><td>500</td><td>2</td><td>10.00%</td></tr>
+<tr><td>404</td><td>2</td><td>10.00%</td></tr>
+<tr><td>503</td><td>1</td><td>5.00%</td></tr>
+<tr><td>301</td><td>1</td><td>5.00%</td></tr>
+    </tbody></table>
+  </section>
+  <section><h2>5xx 明细</h2>
+    <table><thead><tr><th>状态码</th><th>URL</th><th>次数</th></tr></thead><tbody>
+<tr><td>500</td><td>/api/status</td><td>2</td></tr>
+<tr><td>503</td><td>/api/status</td><td>1</td></tr>
+    </tbody></table>
+  </section>
+  <section><h2>按小时请求趋势</h2>
+    <table><thead><tr><th>小时</th><th>请求数</th><th>趋势</th></tr></thead><tbody>
+<tr><td>00</td><td>0</td><td></td></tr>
+<tr><td>01</td><td>0</td><td></td></tr>
+<tr><td>02</td><td>0</td><td></td></tr>
+<tr><td>03</td><td>0</td><td></td></tr>
+<tr><td>04</td><td>0</td><td></td></tr>
+<tr><td>05</td><td>0</td><td></td></tr>
+<tr><td>06</td><td>0</td><td></td></tr>
+<tr><td>07</td><td>0</td><td></td></tr>
+<tr><td>08</td><td>0</td><td></td></tr>
+<tr><td>09</td><td>8</td><td>████████████████████████████████████████</td></tr>
+<tr><td>10</td><td>0</td><td></td></tr>
+<tr><td>11</td><td>0</td><td></td></tr>
+<tr><td>12</td><td>0</td><td></td></tr>
+<tr><td>13</td><td>7</td><td>███████████████████████████████████</td></tr>
+<tr><td>14</td><td>0</td><td></td></tr>
+<tr><td>15</td><td>0</td><td></td></tr>
+<tr><td>16</td><td>0</td><td></td></tr>
+<tr><td>17</td><td>0</td><td></td></tr>
+<tr><td>18</td><td>0</td><td></td></tr>
+<tr><td>19</td><td>0</td><td></td></tr>
+<tr><td>20</td><td>0</td><td></td></tr>
+<tr><td>21</td><td>0</td><td></td></tr>
+<tr><td>22</td><td>5</td><td>█████████████████████████</td></tr>
+<tr><td>23</td><td>0</td><td></td></tr>
+    </tbody></table>
+  </section>
+</main>
+<footer>离线快照：数值由 analyze.sh 在生成 report.md / summary.csv / summary.json 的同一趟计算中内嵌，四者同源。<br>正式看板由容器的 <code>/dashboard/</code> 提供（读取 summary.json），本页在无容器或断网时使用。</footer>
+</body>
+</html>
