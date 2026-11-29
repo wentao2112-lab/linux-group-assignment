@@ -71,7 +71,15 @@ need awk
 need sort
 need head
 
-[[ -f $LOG ]] || die "日志文件不存在: $LOG"
+if [[ ! -f $LOG ]]; then
+  log "错误: 日志文件不存在: $LOG"
+  log "提示: 这是数据准备环节的问题，不是脚本参数问题。常见原因有两种——"
+  log "      1) 还没准备样例日志。可先执行:"
+  log "         python3 tests/script-b/gen_sample_log.py 100000 $LOG"
+  log "      2) 容器里的 nginx 把 access_log 指向 /dev/stdout（见 conf/nginx.conf），"
+  log "         这样宿主 data/logs 下不会生成文件，需要由数据组预先投放样例日志。"
+  exit 1
+fi
 [[ -r $LOG ]] || die "日志文件不可读: $LOG"
 
 if [[ $LOG == *.gz ]]; then
