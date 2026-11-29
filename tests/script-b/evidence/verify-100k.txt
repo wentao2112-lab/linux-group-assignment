@@ -1,32 +1,82 @@
-已生成 100000 行 -> C:/Users/王佳琪/AppData/Local/Temp/tmp.zZMgSHRqzB/big.log
+已生成 100000 行 -> C:/Users/王佳琪/AppData/Local/Temp/tmp.qm7HTde5JR/big.log
 == 分析 10 万行 ==
-[21:59:35] 分析完成：总请求 100000，独立 IP 2400，5xx 990
-[21:59:35] 报告已生成：/tmp/tmp.zZMgSHRqzB/out/report.md
-[21:59:35] 汇总已生成：/tmp/tmp.zZMgSHRqzB/out/summary.csv
-[21:59:35] 看板已生成：/tmp/tmp.zZMgSHRqzB/out/dashboard.html
-耗时: 4 秒
+[22:10:57] 分析完成：总请求 100000，独立 IP 2400，5xx 990
+[22:10:57] 报告已生成：/tmp/tmp.qm7HTde5JR/out/report.md
+[22:10:57] 汇总已生成：/tmp/tmp.qm7HTde5JR/out/summary.csv
+[22:10:57] 看板已生成：/tmp/tmp.qm7HTde5JR/out/dashboard.html
+耗时: 5 秒
 
 == 独立 Python 实现交叉校验 ==
 == 逐项比对（期望值由独立 Python 实现算出）==
   OK   总请求数 = 100000
   OK   独立IP数 = 2400
-  OK   5xx总数 = 990
-  OK   TOP10 URL 及次数 = [('/index.html', 30644), ('/course/list', 14351), ('/course/detail', 11137), ('/static/app.css', 9179), ('/static/app.js', 8265), ('/api/report/summary', 6987), ('/login', 5043), ('/favicon.ico', 4106), ('/download/lab.pdf', 3121), ('/admin/console', 2087)]
-  OK   状态码分布 = {'200': 88022, '304': 6068, '301': 1973, '404': 1969, '403': 978, '500': 598, '502': 301, '503': 91}
-  OK   按小时趋势(24格) = {'00': 587, '01': 538, '02': 527, '03': 502, '04': 1120, '05': 1600, '06': 3358, '07': 4955, '08': 6468, '09': 7151, '10': 6653, '11': 5971, '12': 5418, '13': 11043, '14': 7682, '15': 6675, '16': 5905, '17': 5393, '18': 4857, '19': 4306, '20': 3798, '21': 2725, '22': 1652, '23': 1116}
+  OK   5xx 总数 = 990
+  OK   高峰小时 = 13
+  OK   TOP1 URL = /index.html
+  OK   TOP1 次数 = 30644
+  OK   TOP2 URL = /course/list
+  OK   TOP2 次数 = 14351
+  OK   TOP3 URL = /course/detail
+  OK   TOP3 次数 = 11137
+  OK   TOP4 URL = /static/app.css
+  OK   TOP4 次数 = 9179
+  OK   TOP5 URL = /static/app.js
+  OK   TOP5 次数 = 8265
+  OK   TOP6 URL = /api/report/summary
+  OK   TOP6 次数 = 6987
+  OK   TOP7 URL = /login
+  OK   TOP7 次数 = 5043
+  OK   TOP8 URL = /favicon.ico
+  OK   TOP8 次数 = 4106
+  OK   TOP9 URL = /download/lab.pdf
+  OK   TOP9 次数 = 3121
+  OK   TOP10 URL = /admin/console
+  OK   TOP10 次数 = 2087
+  OK   状态码 200 = 88022
+  OK   状态码 404 = 1969
+  OK   状态码 301 = 1973
+  OK   状态码 502 = 301
+  OK   状态码 304 = 6068
+  OK   状态码 500 = 598
+  OK   状态码 403 = 978
+  OK   状态码 503 = 91
+  OK   小时 00 = 587
+  OK   小时 01 = 538
+  OK   小时 02 = 527
+  OK   小时 03 = 502
+  OK   小时 04 = 1120
+  OK   小时 05 = 1600
+  OK   小时 06 = 3358
+  OK   小时 07 = 4955
+  OK   小时 08 = 6468
+  OK   小时 09 = 7151
+  OK   小时 10 = 6653
+  OK   小时 11 = 5971
+  OK   小时 12 = 5418
+  OK   小时 13 = 11043
+  OK   小时 14 = 7682
+  OK   小时 15 = 6675
+  OK   小时 16 = 5905
+  OK   小时 17 = 5393
+  OK   小时 18 = 4857
+  OK   小时 19 = 4306
+  OK   小时 20 = 3798
+  OK   小时 21 = 2725
+  OK   小时 22 = 1652
+  OK   小时 23 = 1116
 
-结果: 6 类指标全部一致，误差为 0
+结果: 全部一致，误差为 0（共 0 项不符）
 
 == 产物大小 ==
- 2418 /tmp/tmp.zZMgSHRqzB/out/report.md
- 1133 /tmp/tmp.zZMgSHRqzB/out/summary.csv
- 6505 /tmp/tmp.zZMgSHRqzB/out/dashboard.html
-10056 total
+2418 /tmp/tmp.qm7HTde5JR/out/report.md
+ 918 /tmp/tmp.qm7HTde5JR/out/summary.csv
+6505 /tmp/tmp.qm7HTde5JR/out/dashboard.html
+9841 total
 
 == report.md 前 14 行 ==
 # 访问日志分析报告
 
-- 日志文件：`/tmp/tmp.zZMgSHRqzB/big.log`
+- 日志文件：`/tmp/tmp.qm7HTde5JR/big.log`
 - 总行数：100000
 - TOP N：10
 

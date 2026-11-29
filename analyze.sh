@@ -17,6 +17,7 @@ OUT="out"
 log()  { printf '[%s] %s\n' "$(date +%T)" "$*"; }
 die()  { log "错误: $*"; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || { log "缺少依赖: $1"; exit 1; }; }
+json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 
 usage() {
   cat <<EOF
@@ -134,7 +135,9 @@ HOUR_LIST=$(awk '
   END { for (i = 0; i < 24; i++) { k = sprintf("%02d", i); printf "%s\t%d\n", k, c[k]+0 } }
 ' "$TMP")
 
-PEAK_HOUR=$(printf '%s\n' "$HOUR_LIST" | sort -rn -k2,2 | head -n 1 | awk -F'\t' '{printf "%s时(%d次)", $1, $2}')
+PEAK_LINE=$(printf '%s\n' "$HOUR_LIST" | sort -rn -k2,2 | head -n 1)
+PEAK_HOUR_NUM=$(printf '%s' "$PEAK_LINE" | cut -f1)
+PEAK_HOUR=$(printf '%s' "$PEAK_LINE" | awk -F'\t' '{printf "%s时(%d次)", $1, $2}')
 
 # ---------- report.md ----------
 {
@@ -196,26 +199,63 @@ PEAK_HOUR=$(printf '%s\n' "$HOUR_LIST" | sort -rn -k2,2 | head -n 1 | awk -F'\t'
   printf '\n'
 } > "$OUT/report.md"
 
-# ---------- summary.csv ----------
-# 统一用带引号的 CSV，Excel 可直接打开；表头写 UTF-8 BOM 避免中文乱码
+# ---------- summary.csv（两列 metric,value） ----------
+# 与 dashboard/app.js 的退化契约对齐：表头必须是 metric,value；
+# key 用 total / unique_ips / 5xx / peak_hour 这四种命名，看板能直接取到 KPI。
+# 带 UTF-8 BOM，Excel 双击打开中文不乱码。
 {
   printf '\xEF\xBB\xBF'
-  printf '"类别","项目","数值"\n'
-  printf '"总览","总请求数",%d\n' "$TOTAL"
-  printf '"总览","独立IP数",%d\n' "$IPS"
-  printf '"总览","5xx总数",%d\n' "$FIVEXX"
-  printf '"总览","访问高峰时段","%s"\n' "$PEAK_HOUR"
+  printf 'metric,value\n'
+  printf 'total,%d\n' "$TOTAL"
+  printf 'unique_ips,%d\n' "$IPS"
+  printf '5xx,%d\n' "$FIVEXX"
+  printf 'peak_hour,%s\n' "$PEAK_HOUR_NUM"
 
   if [[ -n $TOP_LIST ]]; then
-    printf '%s\n' "$TOP_LIST" | awk -F'\t' '{ printf "\"TOP_URL\",\"%d:%s\",%d\n", NR, $2, $1 }'
+    printf '%s\n' "$TOP_LIST" | awk -F'\t' '{ u = $2; gsub(/,/, "%2C", u); printf "top_%d_url,%s\n", NR, u }'
+    printf '%s\n' "$TOP_LIST" | awk -F'\t' '{ printf "top_%d_count,%d\n", NR, $1 }'
   fi
 
   if [[ -n $STATUS_LIST ]]; then
-    printf '%s\n' "$STATUS_LIST" | awk -F'\t' '{ printf "\"状态码\",\"%s\",%d\n", $2, $1 }'
+    printf '%s\n' "$STATUS_LIST" | awk -F'\t' '{ printf "status_%s,%d\n", $2, $1 }'
   fi
 
-  printf '%s\n' "$HOUR_LIST" | awk -F'\t' '{ printf "\"小时\",\"%s\",%d\n", $1, $2 }'
+  printf '%s\n' "$HOUR_LIST" | awk -F'\t' '{ printf "hour_%s,%d\n", $1, $2 }'
 } > "$OUT/summary.csv"
+
+# ---------- summary.json（主契约：dashboard/app.js 优先读它） ----------
+# 字段与 dashboard/app.js 完全对齐：total/unique_ips/five_xx/peak_hour/
+# top_pages[{url,count}]/status{code:count}/hourly[{hour,count}]。
+# 特意不写 generated_at：同一输入重复运行必须字节级一致，墙钟时间会破坏这一点。
+{
+  printf '{\n'
+  printf '  "log_file": "%s",\n' "$(json_str "$LOG")"
+  printf '  "total": %d,\n' "$TOTAL"
+  printf '  "unique_ips": %d,\n' "$IPS"
+  printf '  "five_xx": %d,\n' "$FIVEXX"
+  printf '  "peak_hour": "%s",\n' "$PEAK_HOUR_NUM"
+
+  printf '  "top_pages": ['
+  first=1
+  while IFS=$'\t' read -r cnt url; do
+    [[ -z ${cnt:-} ]] && continue
+    (( first )) || printf ', '
+    printf '{"url": "%s", "count": %d}' "$(json_str "$url")" "$cnt"
+    first=0
+  done <<< "${TOP_LIST:-}"
+  printf '],\n'
+
+  printf '  "status": {'
+  if [[ -n $STATUS_LIST ]]; then
+    printf '%s\n' "$STATUS_LIST" | awk -F'\t' '{ printf "%s\"%s\": %d", (NR>1?", ":""), $2, $1 }'
+  fi
+  printf '},\n'
+
+  printf '  "hourly": ['
+  printf '%s\n' "$HOUR_LIST" | awk -F'\t' '{ printf "%s{\"hour\": \"%s\", \"count\": %d}", (NR>1?", ":""), $1, $2 }'
+  printf ']\n'
+  printf '}\n'
+} > "$OUT/summary.json"
 
 # ---------- dashboard.html（选做④：静态看板，数值与 summary.csv 同源） ----------
 HTML_TOP=$(printf '%s\n' "${TOP_LIST:-}" | awk -F'\t' '
