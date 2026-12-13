@@ -8,18 +8,18 @@
 
 | # | 验收项 | 当前状态与证据 | 最终 `main` 验收动作 |
 | --- | --- | --- | --- |
-| 01 | 仓库可克隆 | **目标环境已实测**。已从 GitHub 克隆并在 Ubuntu 联调；本次已补团队 README。 | **待验收**。从最终 `main` 克隆到新目录，按 [README](../README.md) 的三条命令启动。 |
-| 02 | 初始化幂等 | **模块已实测**。Script A 测试记录覆盖初始化幂等；Ubuntu 联调确认已生成 `.env`。 | **待验收**。连续执行两次 `./init.sh`，确认第二次提示跳过且两次 `sha256sum .env` 一致。 |
+| 01 | 仓库可克隆 | **目标环境已实测**。已从 GitHub 克隆并在 Ubuntu 联调。本次已补团队 README。 | **待验收**。从最终 `main` 克隆到新目录，按 [README](../README.md) 的三条命令启动。 |
+| 02 | 初始化幂等 | **模块已实测**。Script A 测试记录覆盖初始化幂等。Ubuntu 联调确认已生成 `.env`。 | **待验收**。连续执行两次 `./init.sh`，确认第二次提示跳过且两次 `sha256sum .env` 一致。 |
 | 03 | 缺少依赖有明确提示 | **待验收**。`init.sh` 已包含依赖检查，正式退出码证据待补。 | 在隔离测试环境模拟 Docker 命令不可用，验证明确提示以及退出码 `1`，关联 [#1](https://github.com/wentao2112-lab/linux-group-assignment/issues/1)。 |
 | 04 | 分析参数与退出码 | **模块已实测**。`--help`、缺少日志参数、非法 `--top` 等见 [M2 小样本记录](../tests/script-b/evidence/verify-sample.txt)。 | **待验收**。运行 `./analyze.sh --help` 和不带参数的 `./analyze.sh`，分别核对退出码 `0`、`2`。 |
-| 05 | 指标正确 | **目标环境已实测 + 模块交叉校验**。Ubuntu 样例得到 100,000 次请求、15,974 个独立 IP、1,338 条 5xx；[另一份 10 万行样例](../tests/script-b/evidence/verify-100k.txt)有独立校验。 | **待验收**。用同一份验收日志独立核对三项指标，并复测高去重 URL 回归，关联 [#2](https://github.com/wentao2112-lab/linux-group-assignment/issues/2)。 |
-| 06 | 报表完整 | **目标环境已实测**。`report.md`、`summary.csv` 已生成；[样例报表](../tests/script-b/evidence/report-sample.md)涵盖六类指标。 | **待验收**。核对六类指标，并用 Excel 打开当次 `summary.csv`，检查列和编码。 |
+| 05 | 指标正确 | **目标环境已实测 + 模块交叉校验**。Ubuntu 样例得到 100,000 次请求、15,974 个独立 IP、1,338 条 5xx。[另一份 10 万行样例](../tests/script-b/evidence/verify-100k.txt)有独立校验。 | **待验收**。用同一份验收日志独立核对三项指标，并复测高去重 URL 回归，关联 [#2](https://github.com/wentao2112-lab/linux-group-assignment/issues/2)。 |
+| 06 | 报表完整 | **目标环境已实测**。`report.md`、`summary.csv` 已生成。[样例报表](../tests/script-b/evidence/report-sample.md)涵盖六类指标。 | **待验收**。核对六类指标，并用 Excel 打开当次 `summary.csv`，检查列和编码。 |
 | 07 | 镜像及服务可用 | **目标环境已实测**。构建了 `logops-web:1.0`，`/healthz` 和看板返回 HTTP 200。 | **待验收**。保存 `docker image ls logops-web` 和健康接口输出。课程镜像上限为 300 MB，组内优化目标为 100 MB。 |
 | 08 | Web 以非 root 运行 | **模块已实测**。容器负责人在 Windows / Docker Desktop 29.7.2 的记录中验证 `whoami=nginx`。 | **待验收**。在目标环境运行 `docker compose exec -T web whoami`，保存结果。 |
 | 09 | Compose 健康检查 | **目标环境已实测**。`docker compose config --quiet` 通过，`web` 和 `db` 均显示 `healthy`。 | **待验收**。从干净项目启动后，保存配置校验和 `docker compose ps` 输出。 |
 | 10 | 数据持久化 | **模块已实测**。历史容器模块记录覆盖挂载和服务重建后数据保留。 | **待验收**。记录 `docker inspect` 的 Mounts，在目标环境重启服务，核对原有日志和报告仍在。 |
-| 11 | 巡检告警 | **待验收**。正式 `check.sh` 和 cron 尚待集成。 | 运行一次正常巡检；停止 `web` 后确认 `check.sh` 退出 `1` 并写入 `alert.log`；恢复服务后再测。关联 [#4](https://github.com/wentao2112-lab/linux-group-assignment/issues/4)。 |
-| 12 | 十分钟内一键部署 | **目标环境已实测核心流程**。12 月 13 日一键部署成功，当次使用已有镜像缓存和容器。 | **待验收**。从最终 `main` 的干净克隆准备样例，对 `./deploy.sh` 到网页可访问的过程计时，记录缓存条件和总耗时，目标小于 10 分钟。 |
+| 11 | 巡检告警 | **待验收**。正式 `check.sh` 和 cron 尚待集成。 | 运行一次正常巡检。停止 `web` 后确认 `check.sh` 退出 `1` 并写入 `alert.log`。恢复服务后再测。关联 [#4](https://github.com/wentao2112-lab/linux-group-assignment/issues/4)。 |
+| 12 | 十分钟内一键部署 | **目标环境已实测核心流程**。12 月 13 日一键部署成功，当次使用已有镜像缓存和容器。 | **待验收**。从最终 `main` 的干净克隆准备样例，对 `./deploy.sh` 到网页可访问的过程计时，记录缓存条件和总耗时，目标不超过 10 分钟。 |
 | 13 | 讲解清楚 | **待验收**。 | 排练时说明脚本划分、容器划分和巡检阈值三个设计取舍。 |
 | 14 | 组员应答 | **待验收**。 | 逐人演练自己模块的原理、测试和异常处理。 |
 
