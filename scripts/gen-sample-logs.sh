@@ -27,7 +27,7 @@ cd "$SCRIPT_DIR"
 
 PROG=${0##*/}
 OUT="data/logs/access.log"
-LINES=100000
+LOG_LINE_COUNT=100000
 DAYS=7
 SEED=20261130
 FORCE=0
@@ -52,7 +52,7 @@ EOF
 
 while (( $# )); do
     case "$1" in
-        -n|--lines) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; LINES=$2; shift 2 ;;
+        -n|--lines) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; LOG_LINE_COUNT=$2; shift 2 ;;
         -d|--days)  [[ $# -ge 2 ]] || { usage >&2; exit 2; }; DAYS=$2;  shift 2 ;;
         -o|--out)   [[ $# -ge 2 ]] || { usage >&2; exit 2; }; OUT=$2;   shift 2 ;;
         -s|--seed)  [[ $# -ge 2 ]] || { usage >&2; exit 2; }; SEED=$2;  shift 2 ;;
@@ -62,7 +62,7 @@ while (( $# )); do
     esac
 done
 
-[[ $LINES =~ ^[0-9]+$ ]] && (( LINES > 0 )) || { printf '%s: --lines 必须是正整数\n' "$PROG" >&2; exit 2; }
+[[ $LOG_LINE_COUNT =~ ^[0-9]+$ ]] && (( LOG_LINE_COUNT > 0 )) || { printf '%s: --lines 必须是正整数\n' "$PROG" >&2; exit 2; }
 [[ $DAYS  =~ ^[0-9]+$ ]] && (( DAYS  > 0 )) || { printf '%s: --days 必须是正整数\n' "$PROG" >&2; exit 2; }
 [[ $SEED  =~ ^[0-9]+$ ]] || { printf '%s: --seed 必须是整数\n' "$PROG" >&2; exit 2; }
 
@@ -91,7 +91,7 @@ for ((i = 0; i < DAYS; i++)); do
     DATE_TABLE="${DATE_TABLE:+$DATE_TABLE,}$d"
 done
 
-LC_ALL=C awk -v n="$LINES" -v days="$DAYS" -v seed="$SEED" -v base="$TODAY_EPOCH" -v dates="$DATE_TABLE" '
+LC_ALL=C awk -v n="$LOG_LINE_COUNT" -v days="$DAYS" -v seed="$SEED" -v base="$TODAY_EPOCH" -v dates="$DATE_TABLE" '
 BEGIN {
     srand(seed)
 
