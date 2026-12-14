@@ -1,0 +1,2 @@
+# 每 5 分钟执行一次巡检脚本
+*/5 * * * * /home/vboxuser/tmp-repo/check.sh >> /home/vboxuser/tmp-repo/cron_run.log 2>&1
