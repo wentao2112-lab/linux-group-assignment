@@ -40,7 +40,7 @@ services:
 
     # 只发布必要的一个端口：宿主 ${ACCESS_PORT}（团队契约）→ 容器 8080
     ports:
-      - "${ACCESS_HOST:-0.0.0.0}:${ACCESS_PORT:-8080}:8080"
+      - "${ACCESS_HOST:-0.0.0.0}:${ACCESS_PORT:?请在 .env 中设置 ACCESS_PORT}:8080"
 
     environment:
       TZ: ${TZ:-Asia/Shanghai}
@@ -68,7 +68,7 @@ services:
         read_only: true
       # ④ 分析报告：analyze.sh 写到宿主 out/，容器只读托管（重启不丢）
       - type: bind
-        source: ./out
+        source: ${REPORT_DIR:-./out}
         target: /usr/share/nginx/html/report
         read_only: true
 
