@@ -2,7 +2,7 @@
 #
 # analyze.sh - 日志分析：从 nginx 访问日志生成 report.md 与 summary.csv
 # 模块：M2（脚本开发 B）
-# 依赖：bash awk sort head（.gz 日志额外需要 gzip）
+# 依赖：bash awk sort sed cut tr（.gz 日志额外需要 gzip）
 #
 # 用法：./analyze.sh --log data/logs/access.log [--top 10] [--out out]
 # 退出码：0 成功；1 运行期错误（文件不存在/解压失败）；2 用法错误（缺参/未知参数）
@@ -62,22 +62,25 @@ if [[ -z $LOG ]]; then
   exit 2
 fi
 
-if ! [[ $TOP =~ ^[0-9]+$ ]] || [[ $TOP -lt 1 ]]; then
+if [[ ! $TOP =~ ^[1-9][0-9]*$ ]]; then
   log "--top 必须是大于 0 的整数，收到: $TOP"
+  exit 2
+fi
+
+if [[ -z $OUT ]]; then
+  usage >&2
   exit 2
 fi
 
 need awk
 need sort
-need head
+need sed
+need cut
+need tr
 
 if [[ ! -f $LOG ]]; then
-  log "错误: 日志文件不存在: $LOG"
-  log "提示: 这是数据准备环节的问题，不是脚本参数问题。常见原因有两种——"
-  log "      1) 还没准备样例日志。可先执行:"
-  log "         python3 tests/script-b/gen_sample_log.py 100000 $LOG"
-  log "      2) 容器里的 nginx 把 access_log 指向 /dev/stdout（见 conf/nginx.conf），"
-  log "         这样宿主 data/logs 下不会生成文件，需要由数据组预先投放样例日志。"
+  log "错误: 日志文件不存在: $LOG" >&2
+  log "请准备访问日志。默认路径可在项目根目录执行 make sample-logs 生成演示数据。" >&2
   exit 1
 fi
 [[ -r $LOG ]] || die "日志文件不可读: $LOG"
@@ -122,16 +125,17 @@ TOTAL=$(awk 'END{print NR+0}' "$TMP")
 IPS=$(awk '!seen[$1]++{c++} END{print c+0}' "$TMP")
 FIVEXX=$(awk '$9 ~ /^5/{c++} END{print c+0}' "$TMP")
 
+# 读完整个排序结果，避免 head 提前退出导致 pipefail 将大日志误判为失败。
 TOP_LIST=$(awk '{u[$7]++} END{for (k in u) printf "%d\t%s\n", u[k], k}' "$TMP" \
              | sort -rn -k1,1 -k2,2 \
-             | head -n "$TOP")
+             | awk -v limit="$TOP" 'NR<=limit')
 
 STATUS_LIST=$(awk '{c[$9]++} END{for (k in c) printf "%d\t%s\n", c[k], k}' "$TMP" \
              | sort -rn -k1,1)
 
 FIVEXX_LIST=$(awk '$9 ~ /^5/{c[$9"\t"$7]++} END{for (k in c) printf "%d\t%s\n", c[k], k}' "$TMP" \
              | sort -rn -k1,1 \
-             | head -n 20)
+             | awk 'NR<=20')
 
 HOUR_LIST=$(awk '
   {
@@ -143,7 +147,7 @@ HOUR_LIST=$(awk '
   END { for (i = 0; i < 24; i++) { k = sprintf("%02d", i); printf "%s\t%d\n", k, c[k]+0 } }
 ' "$TMP")
 
-PEAK_LINE=$(printf '%s\n' "$HOUR_LIST" | sort -rn -k2,2 | head -n 1)
+PEAK_LINE=$(printf '%s\n' "$HOUR_LIST" | sort -rn -k2,2 | awk 'NR==1')
 PEAK_HOUR_NUM=$(printf '%s' "$PEAK_LINE" | cut -f1)
 PEAK_HOUR=$(printf '%s' "$PEAK_LINE" | awk -F'\t' '{printf "%s时(%d次)", $1, $2}')
 
@@ -270,14 +274,14 @@ PEAK_HOUR=$(printf '%s' "$PEAK_LINE" | awk -F'\t' '{printf "%s时(%d次)", $1, $
 # 与 dashboard/ 的分工：仓库里的 dashboard/ 是正式看板，经 nginx 提供、靠 fetch 读 summary.json；
 # 本文件是 analyze.sh 附带生成的离线快照，用于断网、无容器或 deploy 未发布 json 时快速核对指标。
 HTML_TOP=$(printf '%s\n' "${TOP_LIST:-}" | awk -F'\t' '
-  function esc(s) { gsub(/&/, "&amp;", s); gsub(/</, "&lt;", s); gsub(/>/, "&gt;", s); return s }
+  function esc(s) { gsub(/&/, "&amp;", s); gsub(/</, "\\&lt;", s); gsub(/>/, "\\&gt;", s); return s }
   NF { printf "<tr><td>%d</td><td>%s</td><td>%d</td></tr>\n", NR, esc($2), $1 }')
 
 HTML_STATUS=$(printf '%s\n' "${STATUS_LIST:-}" | awk -F'\t' -v t="$TOTAL" '
   NF { printf "<tr><td>%s</td><td>%d</td><td>%.2f%%</td></tr>\n", $2, $1, (t > 0 ? $1 * 100 / t : 0) }')
 
 HTML_FIVEXX=$(printf '%s\n' "${FIVEXX_LIST:-}" | awk -F'\t' '
-  function esc(s) { gsub(/&/, "&amp;", s); gsub(/</, "&lt;", s); gsub(/>/, "&gt;", s); return s }
+  function esc(s) { gsub(/&/, "&amp;", s); gsub(/</, "\\&lt;", s); gsub(/>/, "\\&gt;", s); return s }
   NF { printf "<tr><td>%s</td><td>%s</td><td>%d</td></tr>\n", $2, esc($3), $1 }')
 
 HTML_HOUR=$(printf '%s\n' "${HOUR_LIST:-}" | awk -F'\t' '
