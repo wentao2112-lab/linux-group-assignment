@@ -93,29 +93,29 @@ destroy: ## 【危险】连数据卷一起删
 	$(DC) down -v
 
 verify: ## 容器模块一键验收（生成 docs/验收记录-实测.md）
-	cd "$(ROOT)" && ./tests/verify-container.sh
+	cd "$(ROOT)" && bash ./tests/verify-container.sh
 
 size: ## 重建镜像并刷新体积对比表（docs/02-镜像体积对比.md）
-	cd "$(ROOT)" && ./tests/measure-images.sh
+	cd "$(ROOT)" && bash ./tests/measure-images.sh
 
 backup: ## 全量备份（db + logs + report）
-	cd "$(ROOT)" && ./backup.sh
+	cd "$(ROOT)" && bash ./backup.sh
 
 backup-list: ## 列出已有备份
-	cd "$(ROOT)" && ./backup.sh --list
+	cd "$(ROOT)" && bash ./backup.sh --list
 
 restore: ## 恢复：make restore ARCHIVE=backups/xxx.tar.gz
 	@test -n "$(ARCHIVE)" || { printf '用法: make restore ARCHIVE=backups/logops-all-xxx.tar.gz\n'; exit 2; }
-	cd "$(ROOT)" && ./backup.sh --restore "$(ARCHIVE)" --yes
+	cd "$(ROOT)" && bash ./backup.sh --restore "$(ARCHIVE)" --yes
 
 drill: ## 备份恢复演练（生成 docs/03-备份恢复演练记录.md）
-	cd "$(ROOT)" && ./tests/backup-drill.sh
+	cd "$(ROOT)" && bash ./tests/backup-drill.sh
 
 rotate: ## 验证日志按天轮转 + 7 天保留
-	cd "$(ROOT)" && ./tests/verify-log-rotation.sh
+	cd "$(ROOT)" && bash ./tests/verify-log-rotation.sh
 
 offline: ## 导出离线镜像包到 dist/images/
-	cd "$(ROOT)" && ./scripts/prepare-offline.sh
+	cd "$(ROOT)" && bash ./scripts/prepare-offline.sh
 
 lint: ## ShellCheck 全量检查
 	@command -v shellcheck >/dev/null || { printf '未安装 shellcheck：sudo apt install shellcheck\n'; exit 3; }
@@ -125,4 +125,4 @@ clean: ## 清理演练/构建临时产物（不删数据）
 	rm -rf "$(ROOT)out/verify" "$(ROOT)out/build-logs" "$(ROOT)out/drill"
 
 sample-logs: ## 生成 10 万行样例访问日志（data/logs/access.log）
-	cd "$(ROOT)" && ./scripts/gen-sample-logs.sh
+	cd "$(ROOT)" && bash ./scripts/gen-sample-logs.sh

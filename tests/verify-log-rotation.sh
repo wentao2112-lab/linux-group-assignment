@@ -76,7 +76,8 @@ sed 's/^/      /' "$WORK/err.log" 2>/dev/null || true
 
 after=$(find "$LOGDIR" -maxdepth 1 -name 'access.log-*' | wc -l | tr -d ' ')
 printf '    轮转后历史归档数：%s\n' "$after"
-find "$LOGDIR" -maxdepth 1 -name 'access.log-*' -printf '      %f  %s 字节\n' | sort || true
+# 列一下保留的文件（-printf 是 GNU find 专有，busybox 没有 → 用 ls + awk，两个环境都能跑）
+ls -l "$LOGDIR"/access.log-* 2>/dev/null | awk '{printf "      %s  %s 字节\n", $9, $5}' | sort || true
 
 # 断言 1：保留份数 = rotate 7
 if (( after == 7 )); then
