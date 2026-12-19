@@ -1,8 +1,31 @@
 # LogOps · 课程网站访问日志分析
 
-## 首次运行
+在仓库根目录执行 `make demo`，依次完成初始化、样例准备、部署、报告发布和巡检。浏览器打开[本机看板](http://127.0.0.1:8080/dashboard/)，可查看请求量、独立 IP、热门页面、状态码、5xx 明细和小时趋势。
 
-在 Ubuntu 22.04 上准备 Bash、awk、GNU Make、Docker 和 Compose v2，确认当前用户能执行 `docker info`。在仓库根目录运行以下三条命令。
+## 第一次演示
+
+建议使用 Ubuntu 22.04、Bash、awk、GNU Make、Git、Docker 和 Compose v2。确认 `docker info` 可用，首次构建需要下载镜像或提前导入。新环境可直接克隆集成分支。
+
+```bash
+git clone --branch integration/logops --single-branch https://github.com/wentao2112-lab/linux-group-assignment.git logops
+cd logops
+make demo
+docker compose ps
+```
+
+两个服务 `web`、`db` 均应显示 `healthy`。使用默认端口时，可用 `curl -fsS http://127.0.0.1:8080/report/summary.json` 确认看板数据能被读取。若修改了 `ACCESS_PORT`，请同步替换地址中的端口。
+
+## 再次演示
+
+建议沿用原项目目录和已有的 `.env`。先运行 `git status --short`，确认没有未保存的修改后再更新。如果已经手动应用过整理补丁，请先核对本地差异，避免重复应用。
+
+```bash
+git switch integration/logops && git pull --ff-only origin integration/logops && make demo
+```
+
+项目使用固定容器名和数据库卷名。如果在同一台机器另克隆一份，旧容器可能仍挂载旧目录，重新生成的密码也可能与原数据库不匹配。需要刷新挂载时，在保留原配置的项目目录运行 `docker compose up -d --force-recreate web`，随后重新巡检。不要删除数据卷。
+
+答辩时可把 `make demo` 拆为三步，便于逐项解释。
 
 ```bash
 ./init.sh
@@ -10,12 +33,21 @@
 ./check.sh
 ```
 
-打开 [本机看板](http://127.0.0.1:8080/dashboard/)。若修改了 `ACCESS_PORT`，请使用部署结束时打印的地址。看板优先读取 `summary.json`，CSV 仅提供基础指标。
-
 - **演示数据**　`--sample` 仅在默认的 `data/logs/access.log` 不存在时生成 10 万行样例。已有文件即使为空也会保留。也可提前运行 `make sample-logs` 单独准备样例。
 - **真实数据**　先把访问日志放到 `.env` 的 `LOG_PATH`，再执行 `./deploy.sh`。容器把自身访问记录写到标准输出，浏览看板不会改写输入日志。
 - **配置**　首次初始化生成随机数据库密码。再次执行会校验并保留 `.env`，请勿提交本机配置。修改端口等配置后，普通部署的 `--no-recreate` 不会重建已有容器。需要应用新端口时可执行 `docker compose up -d web`，期间 Web 服务会短暂重启。
 - **报告**　默认在 `out/` 发布 `report.md`、`summary.csv`、`summary.json` 和 `report-snapshot.html`。部署失败时只回滚本次新增或启动的容器。请勿并发部署同一项目。
+
+## 项目导航
+
+| 位置 | 用途 |
+| --- | --- |
+| 根目录 | `init.sh` 初始化、`deploy.sh` 部署、`analyze.sh` 分析、`check.sh` 巡检、`backup.sh` 备份恢复 |
+| `Dockerfile`、`compose.yml`、`docker/` | 正式镜像、服务编排与健康检查。`Dockerfile.legacy` 只用于 `make size` 体积对比 |
+| `conf/`、`dashboard/` | NGINX 配置、cron、日志轮转与看板前端 |
+| `scripts/`、`data/logs/`、`out/` | 辅助脚本、输入日志、输出报告 |
+| `tests/` | [部署隔离测试](tests/script-a/README.md)、[分析测试](tests/script-b/README.md)和容器验收。子目录的同名脚本仅用于测试 |
+| `docs/` | [14 项验收清单](docs/acceptance.md) · [设计报告](docs/design-report.md) · [容器集成记录](docs/11-集成验收记录.md) · [脚本 A 历史交付](docs/archive/script-a/) |
 
 ## 现场验收
 
@@ -31,32 +63,27 @@
 
 根磁盘使用率超过 80%、内存使用率超过 90%、项目服务缺失或未运行、Web 端口无法连接时，巡检会告警。用 `./check.sh --help` 查看用法，参数错误返回 2。
 
-## 容器与镜像模块（M3 / M4 / 选做①③）
+## 单独验证
 
-根目录提供正式编排，与 `deploy.sh` 使用同一套 `.env` 与同一个 Compose 项目：
-
-- `Dockerfile`：多阶段构建（`nginx:1.27-alpine`）、非 root（uid 101）、`EXPOSE 8080`、健康检查
-- `compose.yml`：服务 `web` + `db`、网络 `logops_net`、卷 `logops_db_data`、四个只读挂载、日志上限
-- `backup.sh`：全量备份 / 恢复（`--help`、参数校验、双层校验和、恢复后行数比对）
-- `tests/`：一键验收、体积实测、备份演练、日志 7 天保留验证
-- `docs/`：设计说明、接口约定、验收记录、答辩问答、使用手册
+在仓库根目录按需执行。前两项可在无 Docker 的环境测试分析功能，第二项需要 Python 3。
 
 ```bash
-make verify   # 容器模块一键验收（docs/验收记录-实测.md）
-make size     # 实测镜像体积（docs/02-镜像体积对比.md）
-make drill    # 备份恢复演练（docs/03-备份恢复演练记录.md）
+bash tests/script-b/verify.sh          # 40 项小样本检查
+bash tests/script-b/run_big_check.sh   # 10 万行独立交叉核算
+make report                           # 使用已配置的日志重新生成报告
+make health                           # 查看两个容器的健康状态
 ```
 
-容器模块原验收记录：镜像 **73.8 MB**（优化前 284 MB，-74%），容器内 `whoami = nginx`，`down → up` 后数据不丢。
+容器验收、体积对比、备份恢复演练分别使用 `make verify`、`make size`、`make drill`，涉及服务变更或数据恢复的操作请在独立测试环境执行。历史实测结果和各周检查记录见[验收清单](docs/acceptance.md)。
 
-## 模块分工
+## 分工
 
-| 角色 | 负责模块 |
-| --- | --- |
-| 脚本开发 A | 初始化与部署 |
-| 脚本开发 B | 日志分析与看板 |
-| 容器与镜像 | 镜像构建、服务编排与备份恢复 |
-| 数据与巡检 | 日志准备、巡检和定时任务 |
-| 组长、测试与文档 | 集成验收、报告与演示 |
+| 成员 | 角色与交付 | 任务 |
+| --- | --- | --- |
+| 石峰诚 · `stonfengcheng-source` | 初始化、一键部署、回滚 | [#1](https://github.com/wentao2112-lab/linux-group-assignment/issues/1) |
+| 王佳琪 · `baifantuan` | 日志指标、报告及看板数据 | [#2](https://github.com/wentao2112-lab/linux-group-assignment/issues/2) |
+| 杨溪源 · `GH-yxy` | 镜像、编排、容器验收及备份恢复 | [#3](https://github.com/wentao2112-lab/linux-group-assignment/issues/3) |
+| 刘柏宏 · `LBH-bot` | 样例日志、巡检、cron 与轮转 | [#4](https://github.com/wentao2112-lab/linux-group-assignment/issues/4) |
+| 朱文涛 · `wentao2112-lab` | 组长、集成复测、交付文档和演示 | [#5](https://github.com/wentao2112-lab/linux-group-assignment/issues/5) |
 
-`tests/script-a/` 是独立的部署测试环境，使用自己的服务和配置。正式演示请在仓库根目录运行。
+学号由组员确认后补入课程提交版分工表。

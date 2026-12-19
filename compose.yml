@@ -1,7 +1,7 @@
 # =============================================================================
 # logops 正式编排（M4）—— 与 Script A（M1/M5）的接口对齐
 #
-# 接口来源：INTERFACES.md / .env.example（由石峰诚维护）
+# 接口来源：根目录 .env.example 与 README.md
 #   · COMPOSE_PROJECT_NAME  ：项目名由 .env 提供（linux-group-assignment）
 #                            本文件不写死 name:，避免与 COMPOSE_PROJECT_NAME 打架
 #   · COMPOSE_FILE          ：本文件名 compose.yml（根目录）

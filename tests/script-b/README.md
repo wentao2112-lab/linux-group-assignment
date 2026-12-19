@@ -9,7 +9,7 @@
 ### 复现命令
 
 ```bash
-bash tests/script-b/verify.sh                 # 30 项自动断言，一次跑完
+bash tests/script-b/verify.sh                 # 40 项自动断言，一次跑完
 ./analyze.sh --log tests/script-b/data/sample-access.log --top 3 --out /tmp/sb
 cat /tmp/sb/report.md                        # 报表
 cat /tmp/sb/summary.csv                      # 汇总
@@ -47,38 +47,33 @@ bash tests/script-b/run_big_check.sh
 ```
 
 生成 10 万行样例日志 → 分析 → 用独立 Python 实现重算同样 6 类指标并逐项比对。
-最近一次结果：**6 类指标全部一致，误差为 0**，耗时 4 秒。
+最近一次结果：**6 类指标全部一致，误差为 0**。
 
 ## 三、产物
 
 | 文件 | 说明 |
 | --- | --- |
 | `out/report.md` | 六类指标报表（Markdown 表格） |
-| `out/summary.csv` | 长表 `类别,项目,数值`，带 UTF-8 BOM，Excel 直接打开不乱码 |
+| `out/summary.csv` | 两列 `metric,value`，可与 JSON 对照 |
 | `out/summary.json` | 结构化数据，供仓库内 `dashboard/` 看板读取 |
 | `out/report-snapshot.html` | 离线快照，数值内嵌、双击可看；供断网/无容器/未发布 json 时核对指标 |
 
 ## 四、与 Script A 的对接
 
-按 `INTERFACES.md`：
-
-- `deploy.sh` 调用 `ANALYZE_SCRIPT --log LOG_PATH --top TOP_N --out <临时目录>`，本脚本在该目录生成 `report.md` 与 `summary.csv`，deploy 校验通过后发布到 `REPORT_DIR`。
-- `make report` 在仓库根执行 `analyze.sh --log --top`，**不传 `--out`**，因此 `--out` 默认 `out`（与 `REPORT_DIR=out` 一致）。
+- `deploy.sh` 先在临时目录生成上表四个文件，全部非空后发布到 `REPORT_DIR`。
+- `make report` 从配置读取日志路径、TOP N 和输出目录，直接调用分析脚本。
 - 参数：`--log` 必填；`--top` 默认 10；`--out` 默认 out；`--help` 退出 0。
 - 退出码：`0` 成功；`1` 运行期错误（日志不可读、解压失败、输出不可写）；`2` 用法错误（缺参、未知参数、`--top` 非法）。
 - 路径按**调用方当前目录**解析（脚本不自行 `cd`），deploy.sh 传绝对路径、Makefile 先 `cd` 到仓库根，两种方式都成立。
 
-## 五、看板托管（待与容器负责人确认）
+## 五、看板托管
 
-`analyze.sh` 把 `dashboard.html` 写进 `--out` 目录，因此：
-
-- `make report` / 直接运行 → 产物落在 `out/`，若 compose 将 `./out` 挂载为 nginx 的报表目录，则看板地址为 `/report/dashboard.html`（与 `summary.csv` 同目录，无需额外挂载）。
-- `deploy.sh` 使用临时目录并以原子方式只发布 `report.md`、`summary.csv`，**不含 dashboard.html**。若希望 deploy 之后也能访问看板，需在 `publish_reports` 中增加一行拷贝 `dashboard.html`（属 Script A 范围，未擅自修改）。
+NGINX 在 `/dashboard/` 提供看板，优先读取 `/report/summary.json`。无容器时直接打开 `out/report-snapshot.html`。
 
 ## 六、证据文件
 
 `evidence/` 目录：
 
-- `verify-sample.txt`：小样本 30 项断言输出
+- `verify-sample.txt`：小样本 40 项断言输出
 - `verify-100k.txt`：十万行交叉校验输出
-- `report-sample.md`、`summary-sample.csv`、`dashboard-sample.html`：小样本三件产物原样
+- `report-sample.md`、`summary-sample.csv`、`report-snapshot-sample.html`：小样本三件产物原样

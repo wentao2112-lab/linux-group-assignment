@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# analyze.sh - 日志分析：从 nginx 访问日志生成 report.md 与 summary.csv
+# analyze.sh - 日志分析：从 nginx 访问日志生成 Markdown、CSV、JSON 与离线快照
 # 模块：M2（脚本开发 B）
 # 依赖：bash awk sort sed cut tr（.gz 日志额外需要 gzip）
 #
@@ -35,6 +35,8 @@ usage() {
 输出:
   <out>/report.md    完整分析报告（6 类指标）
   <out>/summary.csv  机器可读汇总（可直接用 Excel 打开）
+  <out>/summary.json  在线看板数据
+  <out>/report-snapshot.html  离线看板
 EOF
 }
 
@@ -362,4 +364,5 @@ EOF
 log "分析完成：总请求 $TOTAL，独立 IP $IPS，5xx $FIVEXX"
 log "报告已生成：$OUT/report.md"
 log "汇总已生成：$OUT/summary.csv"
+log "看板数据已生成：$OUT/summary.json"
 log "离线快照已生成：$OUT/report-snapshot.html"
