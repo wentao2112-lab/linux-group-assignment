@@ -1,0 +1,6 @@
+# 用户 crontab 模板。将 __LOGOPS_ROOT__ 替换为项目绝对路径。
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+LOGOPS_ROOT="__LOGOPS_ROOT__"
+*/5 * * * * cd "$LOGOPS_ROOT" && bash ./check.sh >> cron_run.log 2>&1
+5 0 * * * cd "$LOGOPS_ROOT" && make report >> cron_run.log 2>&1

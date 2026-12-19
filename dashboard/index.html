@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>logops · 课程网站访问看板</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>logops 访问看板</h1>
+    </div>
+    <div class="meta">
+      <span id="source">数据加载中…</span>
+      <a class="btn" href="../report/" target="_blank" rel="noopener">报告目录</a>
+      <a class="btn" href="../report/report.md" target="_blank" rel="noopener">report.md</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="cards" id="cards">
+      <article class="card"><h2>总请求数</h2><p class="kpi" id="kpi-total">—</p><small>requests</small></article>
+      <article class="card"><h2>独立 IP</h2><p class="kpi" id="kpi-ips">—</p><small>unique hosts</small></article>
+      <article class="card"><h2>5xx 占比</h2><p class="kpi" id="kpi-5xx">—</p><small>server errors</small></article>
+      <article class="card"><h2>高峰时段</h2><p class="kpi" id="kpi-peak">—</p><small>peak hour</small></article>
+    </section>
+
+    <section class="grid">
+      <article class="panel">
+        <h2>TOP 10 页面</h2>
+        <table id="top-table">
+          <thead><tr><th>#</th><th>URL</th><th class="num">请求数</th></tr></thead>
+          <tbody><tr><td colspan="3" class="empty">暂无数据</td></tr></tbody>
+        </table>
+      </article>
+
+      <article class="panel">
+        <h2>状态码分布</h2>
+        <ul class="bars" id="status-bars"><li class="empty">暂无数据</li></ul>
+      </article>
+
+      <article class="panel wide">
+        <h2>按小时请求趋势</h2>
+        <div class="chart" id="hourly-chart"><p class="empty">暂无数据</p></div>
+      </article>
+    </section>
+
+    <p class="hint" id="hint"></p>
+  </main>
+
+  <footer>
+    <span>logops · Unix/Linux 课程设计</span>
+    <span>静态托管：nginx（非 root）· 数据由 analyze.sh 生成</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

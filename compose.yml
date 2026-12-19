@@ -1,0 +1,147 @@
+# =============================================================================
+# logops 正式编排（M4）—— 与 Script A（M1/M5）的接口对齐
+#
+# 接口来源：根目录 .env.example 与 README.md
+#   · COMPOSE_PROJECT_NAME  ：项目名由 .env 提供（linux-group-assignment）
+#                            本文件不写死 name:，避免与 COMPOSE_PROJECT_NAME 打架
+#   · COMPOSE_FILE          ：本文件名 compose.yml（根目录）
+#   · ACCESS_HOST / ACCESS_PORT ：宿主访问地址与端口（deploy.sh 用它拼 URL、做 curl）
+#   · DEPLOY_SERVICES       ：建议 "web db"（deploy.sh 按空格拆分后传给 up）
+#   · HEALTH_SERVICES       ：建议 "web db"
+#   · LOG_PATH / REPORT_DIR ：data/logs/access.log（只读挂进容器）、out（报告目录）
+#
+# 与 Script A 的 fixture（tests/script-a/）互不影响：那是独立验收环境。
+#
+# 一眼能看出的取舍：
+#   1. 只发布 Web 端口：db 用 expose 只在 logops_net 内可达，宿主机扫不到 3306
+#   2. 数据全落宿主 bind mount / 命名卷：down、restart、重建容器都不丢
+#   3. 配置与产物用 :ro 挂载 + 根文件系统 read_only：容器被攻破也改不动宿主文件
+# =============================================================================
+
+# 日志轮转统一在这里定义，避免两个服务各写一遍导致漂移
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "${LOG_MAX_SIZE:-10m}"   # 单文件上限，超过即切分
+    max-file: "${LOG_MAX_FILE:-3}"     # 最多保留 3 个，10m×3 ≈ 30MB 封顶
+
+services:
+  # --------------------------------------------------------------------------- web
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NGINX_VERSION: ${NGINX_VERSION:-1.27-alpine}
+    image: logops-web:${WEB_IMAGE_TAG:-1.0}
+    container_name: logops-web
+    restart: unless-stopped          # 宿主机重启 / 进程崩溃后自动拉起
+    stop_grace_period: 10s
+
+    # 只发布必要的一个端口：宿主 ${ACCESS_PORT}（团队契约）→ 容器 8080
+    ports:
+      - "${ACCESS_HOST:-0.0.0.0}:${ACCESS_PORT:?请在 .env 中设置 ACCESS_PORT}:8080"
+
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      HEALTHCHECK_PORT: "8080"
+
+    volumes:
+      # ① 配置：现场改 conf/ 即可生效，但容器改不动宿主（ro）
+      - type: bind
+        source: ./conf/nginx.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+      - type: bind
+        source: ./conf/conf.d
+        target: /etc/nginx/conf.d
+        read_only: true
+      # ② 静态看板（王佳琪维护内容，容器只负责托管）
+      - type: bind
+        source: ./dashboard
+        target: /usr/share/nginx/html/dashboard
+        read_only: true
+      # ③ 原始日志：只读挂给 nginx 的 /logs/，便于演示「日志在卷上」
+      - type: bind
+        source: ./data/logs
+        target: /var/log/nginx
+        read_only: true
+      # ④ 分析报告：analyze.sh 写到宿主 out/，容器只读托管（重启不丢）
+      - type: bind
+        source: ${REPORT_DIR:-./out}
+        target: /usr/share/nginx/html/report
+        read_only: true
+
+    # 根文件系统只读 + 只给 /tmp 一块 tmpfs：nginx 只需要 /tmp 写 pid 与临时文件
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+      - /var/cache/nginx:size=8m,mode=755
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s          # 冷启动宽限：首次起来不被算作失败
+
+    logging: *default-logging
+    networks:
+      - logops_net
+
+  # --------------------------------------------------------------------------- db
+  db:
+    image: mariadb:${DB_IMAGE_TAG:-11.4}
+    container_name: logops-db
+    restart: unless-stopped
+    stop_grace_period: 60s       # 给 InnoDB 干净关库的时间，避免下次启动做崩溃恢复
+
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-name-resolve
+
+    environment:
+      MARIADB_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD 未设置：请先执行 ./init.sh 生成 .env}"
+      MARIADB_DATABASE: ${DB_NAME:-logops}
+      MARIADB_USER: ${DB_USER:-logops}
+      MARIADB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD 未设置：请先执行 ./init.sh 生成 .env}"
+      TZ: ${TZ:-Asia/Shanghai}
+
+    volumes:
+      # 命名卷：容器删了、compose down 了，数据仍在
+      - db_data:/var/lib/mysql
+
+    # 关键：只 expose 不 ports —— 宿主机看不到 3306，容器间通过 logops_net 内的服务名 db 访问
+    expose:
+      - "3306"
+
+    healthcheck:
+      # 官方镜像自带 healthcheck.sh，比手写 mysqladmin ping 更贴合镜像版本
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s          # 首次初始化数据目录较慢
+
+    logging: *default-logging
+    networks:
+      - logops_net
+
+# ------------------------------------------------------------------------ 网络 --
+networks:
+  logops_net:
+    name: logops_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+
+# ------------------------------------------------------------------------ 卷 ----
+volumes:
+  db_data:
+    name: logops_db_data        # 固定卷名：docker volume ls / inspect 时一眼能认出来

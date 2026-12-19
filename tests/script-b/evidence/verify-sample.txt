@@ -1,0 +1,53 @@
+== 1. 六类指标（期望值人工核算） ==
+  PASS  总请求数 = 20
+  PASS  独立IP数 = 5
+  PASS  5xx 总数 = 3
+  PASS  高峰小时 = 09
+  PASS  TOP1 URL = /index.html
+  PASS  TOP1 次数 = 10
+  PASS  TOP2 URL = /api/status
+  PASS  TOP3 次数 = 2
+  PASS  状态码 200 = 14
+  PASS  状态码 301 = 1
+  PASS  状态码 404 = 2
+  PASS  状态码 500 = 2
+  PASS  状态码 503 = 1
+  PASS  小时 09 = 8
+  PASS  小时 13 = 7
+  PASS  小时 22 = 5
+  PASS  小时 03(无请求) = 0
+
+== 2. 数据契约：与 dashboard/app.js 对齐 ==
+  PASS  CSV 表头为 metric,value = metric,value
+  PASS  summary.json 已生成
+  PASS  JSON 含 "total": 20
+  PASS  JSON 含 "unique_ips": 5
+  PASS  JSON 含 "five_xx": 3
+  PASS  JSON 含 "peak_hour": "09"
+  PASS  JSON 含 {"url": "/index.html", "count": 10}
+  PASS  JSON 含 "hour": "09", "count": 8
+
+== 3. 重复运行结果一致（不含时间戳、不追加） ==
+  PASS  report.md 两次运行完全一致
+  PASS  summary.csv 两次运行完全一致
+  PASS  summary.json 两次运行完全一致
+  PASS  重复写同一目录行数不变 = 40
+
+== 4. 离线快照与数据源一致 ==
+  PASS  快照卡片数值 = 20|5|3|09时(8次)
+
+== 5. 参数、退出码与异常输入 ==
+  PASS  --help 退出码 = 0
+  PASS  缺 --log 退出码 = 2
+  PASS  未知参数 退出码 = 2
+  PASS  --top 非法 退出码 = 2
+  PASS  日志不存在 退出码 = 1
+  PASS  输出目录不可写 退出码 = 1
+
+== 6. 无 5xx 的日志仍能出报表 ==
+  PASS  无 5xx 日志 退出码 = 0
+  PASS  无 5xx 日志 5xx 计数 = 0
+  PASS  无 5xx 时报告给出明确说明
+  PASS  无 5xx 时 JSON 中 five_xx 为 0
+
+结果: 40 通过, 0 失败
