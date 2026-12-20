@@ -150,8 +150,16 @@ HOUR_LIST=$(awk '
 ' "$TMP")
 
 PEAK_LINE=$(printf '%s\n' "$HOUR_LIST" | sort -rn -k2,2 | awk 'NR==1')
-PEAK_HOUR_NUM=$(printf '%s' "$PEAK_LINE" | cut -f1)
-PEAK_HOUR=$(printf '%s' "$PEAK_LINE" | awk -F'\t' '{printf "%s时(%d次)", $1, $2}')
+PEAK_COUNT=$(printf '%s' "$PEAK_LINE" | cut -f2)
+# 空日志时 24 小时全为 0，排序仍会选出 23 时——不能谎报一个高峰小时。
+# 高峰小时数为 0 时：报表与快照显示「—」，CSV/JSON 的 peak_hour 留空。
+if [[ ${PEAK_COUNT:-0} -gt 0 ]]; then
+  PEAK_HOUR_NUM=$(printf '%s' "$PEAK_LINE" | cut -f1)
+  PEAK_HOUR=$(printf '%s' "$PEAK_LINE" | awk -F'\t' '{printf "%s时(%d次)", $1, $2}')
+else
+  PEAK_HOUR_NUM=""
+  PEAK_HOUR="—"
+fi
 
 # ---------- report.md ----------
 {

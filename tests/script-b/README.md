@@ -70,7 +70,19 @@ bash tests/script-b/run_big_check.sh
 
 NGINX 在 `/dashboard/` 提供看板，优先读取 `/report/summary.json`。无容器时直接打开 `out/report-snapshot.html`。
 
-## 六、证据文件
+## 六、空日志与高去重回归（2026-12 验收整改）
+
+- **空日志**：没有任何请求时，访问高峰显示 `—`，`summary.csv` 与 `summary.json` 的 `peak_hour` 留空；
+  仍保留 24 小时趋势（全 0）。仅有一条 00 点请求时正常显示 `00时(1次)`，`peak_hour` 为 `00`。
+- **高去重 URL**：40,000 个不同路径、200 个 IP、每 4 条一个 503，`analyze.sh --top 10` 退出码 0（非 141），
+  总请求 40000 / 独立 IP 200 / 5xx 10000，与独立 Python 核算一致。
+
+```bash
+bash tests/script-b/verify.sh            # 含空日志、单条 00 点、普通样本共 53 项断言
+bash tests/script-b/verify_highcard.sh   # 40,000 不同 URL 回归
+```
+
+## 七、证据文件
 
 `evidence/` 目录：
 
