@@ -64,7 +64,8 @@ if ! docker info >/dev/null; then
     fail '无法连接 Docker 服务，请检查服务是否启动以及当前用户的访问权限'
 fi
 
-if ! mkdir -p "$SCRIPT_DIR/data/logs" "$SCRIPT_DIR/out" "$SCRIPT_DIR/conf"; then
+if ! mkdir -p "$SCRIPT_DIR/data/logs" "$SCRIPT_DIR/conf" ||
+   ! mkdir -p -m 755 "$SCRIPT_DIR/out"; then
     fail '无法创建 data/logs、out 或 conf 初始化目录' 1
 fi
 
