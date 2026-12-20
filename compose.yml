@@ -32,6 +32,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
+        IMAGE_REGISTRY: ${IMAGE_REGISTRY:-}
         NGINX_VERSION: ${NGINX_VERSION:-1.27-alpine}
     image: logops-web:${WEB_IMAGE_TAG:-1.0}
     container_name: logops-web
@@ -95,7 +96,7 @@ services:
 
   # --------------------------------------------------------------------------- db
   db:
-    image: mariadb:${DB_IMAGE_TAG:-11.4}
+    image: ${IMAGE_REGISTRY:-}mariadb:${DB_IMAGE_TAG:-11.4}
     container_name: logops-db
     restart: unless-stopped
     stop_grace_period: 60s       # 给 InnoDB 干净关库的时间，避免下次启动做崩溃恢复

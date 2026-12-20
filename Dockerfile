@@ -13,12 +13,13 @@
 # 为什么不是 alpine + apk add nginx：见 docs/01-镜像与多阶段构建.md 的选型取舍
 # =============================================================================
 
+ARG IMAGE_REGISTRY=
 ARG NGINX_VERSION=1.27-alpine
 
 # -----------------------------------------------------------------------------
 # 阶段 1：构建（不进最终镜像）
 # -----------------------------------------------------------------------------
-FROM nginx:${NGINX_VERSION} AS builder
+FROM ${IMAGE_REGISTRY}nginx:${NGINX_VERSION} AS builder
 
 ARG NGINX_VERSION
 
@@ -44,7 +45,7 @@ RUN set -eux; \
 # -----------------------------------------------------------------------------
 # 阶段 2：运行
 # -----------------------------------------------------------------------------
-FROM nginx:${NGINX_VERSION} AS runtime
+FROM ${IMAGE_REGISTRY}nginx:${NGINX_VERSION} AS runtime
 
 ARG NGINX_VERSION
 
