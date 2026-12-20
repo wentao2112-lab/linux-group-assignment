@@ -7,11 +7,12 @@ ENV_FILE="$SCRIPT_DIR/.env"
 
 usage() {
     cat <<'EOF'
-用法: ./deploy.sh [--sample | --help]
+用法: ./deploy.sh [--sample | --offline | --help]
+--offline 使用已导入的镜像，不构建、不拉取。请先准备输入日志。
 --sample 仅在默认日志不存在时生成 10 万行演示数据，已有文件保持不变。
 
 按 Compose 配置执行 build → up --no-recreate → 等待指定服务 healthy →
-调用 analyze.sh --log --top --out，并在失败时只清理本次新增容器。
+调用 analyze.sh --log --top --out，并在失败时只回滚本次新增或启动的容器。
 同时发布 Markdown、CSV、看板 JSON 和离线 HTML。
 EOF
 }
@@ -24,11 +25,13 @@ fail() {
 }
 
 sample=0
+offline=0
 if (( $# > 1 )); then usage >&2; exit 2; fi
 if (( $# == 1 )); then
     case "$1" in
         --help|-h) usage; exit 0 ;;
         --sample) sample=1 ;;
+        --offline) offline=1 ;;
         *) usage >&2; fail "不支持的参数: $1" 2 ;;
     esac
 fi
@@ -288,15 +291,21 @@ publish_reports() {
 printf '[1/4] 读取部署前服务状态...\n'
 snapshot_before || exit 1
 
-printf '[2/4] 构建 Compose 服务...\n'
-if ! "${compose[@]}" build "${deploy_services[@]}"; then
+up_flags=(--no-recreate)
+if (( offline )); then
+    printf '[2/4] 离线启动，跳过构建和拉取。\n'
+    up_flags+=(--no-build --pull never)
+else
+    printf '[2/4] 构建 Compose 服务...\n'
+fi
+if (( ! offline )) && ! "${compose[@]}" build "${deploy_services[@]}"; then
     printf '部署失败：构建阶段失败；部署前服务状态未改变。\n' >&2
     exit 1
 fi
 
 printf '[3/4] 启动服务（--no-recreate）...\n'
 up_rc=0
-if "${compose[@]}" up -d --no-recreate "${deploy_services[@]}"; then
+if "${compose[@]}" up -d "${up_flags[@]}" "${deploy_services[@]}"; then
     up_rc=0
 else
     up_rc=$?

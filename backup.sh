@@ -639,8 +639,7 @@ do_restore() {
     ok "恢复完成。浏览器可直接访问（报告目录是 bind mount，无需重启容器）"
     # 用 env_get 而不是 grep 管道：pipefail 下 grep 无匹配会让「恢复已成功」的脚本 exit 1
     local port
-    port=$(env_get WEB_PORT)
-    [[ -z $port ]] && port=$(env_get ACCESS_PORT)
+    port=$(env_get ACCESS_PORT)
     printf 'NEXT  : curl -fsS http://127.0.0.1:%s/report/ | head\n' "${port:-8080}"
 }
 

@@ -176,7 +176,7 @@ if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/n
     fi
 fi
 
-PORT=$(env_get WEB_PORT); [[ -z $PORT ]] && PORT=$(env_get ACCESS_PORT); PORT=${PORT:-8080}
+PORT=$(env_get ACCESS_PORT); PORT=${PORT:-8080}
 WEB_TAG=$(env_get WEB_IMAGE_TAG); WEB_TAG=${WEB_TAG:-1.0}
 DB_NAME=$(env_get DB_NAME); DB_NAME=${DB_NAME:-logops}
 DB_USER=$(env_get DB_USER); DB_USER=${DB_USER:-logops}

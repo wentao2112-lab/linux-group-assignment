@@ -53,7 +53,7 @@ env_get() {
 DB_USER=$(env_get DB_USER); DB_USER=${DB_USER:-logops}
 DB_PASSWORD=$(env_get DB_PASSWORD)
 DB_ROOT_PASSWORD=$(env_get DB_ROOT_PASSWORD)
-PORT=$(env_get WEB_PORT); PORT=${PORT:-8080}
+PORT=$(env_get ACCESS_PORT); PORT=${PORT:-8080}
 BASE="http://127.0.0.1:${PORT}"
 
 [[ -n $DB_PASSWORD && $DB_PASSWORD != *__CHANGE_ME__* && $DB_PASSWORD != replace-me ]] || die ".env 里 DB_PASSWORD 未生成，先执行 ./init.sh"
