@@ -57,7 +57,17 @@ report:
 	$(call require_make_value,LOG_PATH)
 	$(call require_make_value,TOP_N)
 	$(call require_make_value,REPORT_DIR)
+	@# 只公开默认 Web 目录中的四份报告，保留自定义输出的权限策略。
+	@if [[ "$(REPORT_DIR_PATH)" == "$(ROOT)out" ]]; then \
+		mkdir -p -m 755 -- "$(ROOT)out" || exit 1; \
+		for file in "$(ROOT)out" "$(ROOT)out"/{report.md,summary.csv,summary.json,report-snapshot.html}; do \
+			[[ ! -L "$$file" ]] || { echo "拒绝写入报告符号链接: $$file" >&2; exit 1; }; \
+		done; \
+	fi
 	cd "$(ROOT)" && bash "$(ANALYZE_SCRIPT_PATH)" --log "$(LOG_PATH_VALUE)" --top "$(TOP_N)" --out "$(REPORT_DIR_PATH)"
+	@if [[ "$(REPORT_DIR_PATH)" == "$(ROOT)out" ]]; then \
+		chmod 644 -- "$(ROOT)out"/{report.md,summary.csv,summary.json,report-snapshot.html}; \
+	fi
 
 
 # =============================================================================
