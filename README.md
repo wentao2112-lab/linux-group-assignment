@@ -63,6 +63,17 @@ git switch integration/logops && git pull --ff-only origin integration/logops &&
 
 根磁盘使用率超过 80%、内存使用率超过 90%、项目服务缺失或未运行、Web 端口无法连接时，巡检会告警。用 `./check.sh --help` 查看用法，参数错误返回 2。
 
+### 容器日志按日归档（Web / DB，保留 7 天）
+
+- **来源**　`logops-web`（nginx access/error → 标准输出/标准错误）与 `logops-db`（MariaDB 错误日志 → 标准错误），由 compose 的 `json-file` 驱动保存。容量限制保持原样（`max-size=10m`、`max-file=3`），本脚本只读，不改写 Docker 管理的日志文件。
+- **归档**　`scripts/archive-container-logs.sh` 用 `docker logs --timestamps --since/--until` 按自然日导出到 `data/logs/archive/web/web-YYYYMMDD.log` 与 `data/logs/archive/db/db-YYYYMMDD.log`。默认导出昨天；同日重跑覆盖同一个文件，不堆积。
+- **保留**　最近 7 个自然日（含当天）：`today-6 … today`。按日期判断，早于 `today-6` 的归档被删；缺一天不会让窗口后移；只匹配 `<服务>-<YYYYMMDD>.log(.gz)`，`out/`、样例日志等无关文件不动。
+- **安装**　`bash scripts/install-container-log-archive.sh` 写入当前用户 crontab（需要该用户能执行 docker），每天 `00:10` 执行（在 `00:05` 日报生成之后）。重复安装只会保留一个任务块。时区按系统时区，建议先 `timedatectl` 确认是 `Asia/Shanghai`。
+- **位置**　归档任务输出 `data/logs/container-archive.log`；归档文件在 `data/logs/archive/`。
+- **检查**　`bash scripts/install-container-log-archive.sh --show`、`crontab -l`、`make archive-logs`、`make verify-archive`。
+- **停用**　`bash scripts/install-container-log-archive.sh --uninstall`。
+- **隔离缩短周期验证**　`bash scripts/install-container-log-archive.sh --cron-expr '* * * * *'`；验证完再执行不带参数的安装命令恢复 `10 0 * * *`。
+
 ## 单独验证
 
 在仓库根目录按需执行。前两项可在无 Docker 的环境测试分析功能，第二项需要 Python 3。
@@ -72,6 +83,8 @@ bash tests/script-b/verify.sh          # 40 项小样本检查
 bash tests/script-b/run_big_check.sh   # 10 万行独立交叉核算
 make report                           # 使用已配置的日志重新生成报告
 make health                           # 查看两个容器的健康状态
+make verify-archive                   # 容器日志按日归档的 7 天边界（临时目录，不需要 Docker）
+make archive-logs                     # 归档 web/db 容器日志并清理过期归档（需要 Docker）
 ```
 
 容器验收、体积对比、备份恢复演练分别使用 `make verify`、`make size`、`make drill`，涉及服务变更或数据恢复的操作请在独立测试环境执行。历史实测结果和各周检查记录见[验收清单](docs/acceptance.md)。

@@ -1,0 +1,11 @@
+# 容器日志按日归档（Issue #19）—— 每天 00:10 执行，在 00:05 日报生成之后。
+# 来源：docker logs logops-web / logops-db（只读，不改 Docker 管理的日志文件）。
+# 归档：data/logs/archive/web/web-YYYYMMDD.log、data/logs/archive/db/db-YYYYMMDD.log
+# 保留：最近 7 天（含当天）；更早的归档自动清理。
+#
+# 推荐用安装脚本（幂等，重复执行不会产生重复任务）：
+#   bash scripts/install-container-log-archive.sh
+#
+# 手工安装（把 __LOGOPS_ROOT__ 换成仓库绝对路径后整体写入当前用户 crontab）：
+#   sed "s#__LOGOPS_ROOT__#$PWD#g" conf/container-logs.cron | crontab -
+10 0 * * * cd "__LOGOPS_ROOT__" && bash ./scripts/archive-container-logs.sh >> data/logs/container-archive.log 2>&1
