@@ -65,7 +65,7 @@ expect "重复写同一目录行数不变" "$before" "$(awk 'END{print NR}' "$OU
 
 echo
 echo "== 4. 离线快照与数据源一致 =="
-cards=$(grep -o '<div class="v">[^<]*</div>' "$OUT/report-snapshot.html" 2>/dev/null | sed 's/<[^>]*>//g' | paste -sd'|' -)
+cards=$(grep -o '<div class="v">[^<]*</div>' "$OUT/report-snapshot.html" 2>/dev/null | sed 's/<[^>]*>//g' | awk '{ printf "%s%s", (NR > 1 ? "|" : ""), $0 }')
 want="$(csvval total)|$(csvval unique_ips)|$(csvval 5xx)|09时(8次)"
 expect "快照卡片数值" "$want" "$cards"
 
@@ -86,6 +86,28 @@ expect "无 5xx 日志 退出码" 0 "$(run --log "$OUT/clean.log" --top 3 --out 
 expect "无 5xx 日志 5xx 计数" 0 "$(csvval 5xx "$OUT2/summary.csv")"
 grep -q '没有 5xx' "$OUT2/report.md" && ok "无 5xx 时报告给出明确说明" || bad "无 5xx 时报告缺少说明"
 grep -qF '"five_xx": 0' "$OUT2/summary.json" && ok "无 5xx 时 JSON 中 five_xx 为 0" || bad "JSON 中 five_xx 不为 0"
+
+echo
+echo "== 7. 空日志：不得谎报高峰小时 =="
+: > "$OUT/empty.log"
+expect "空日志 退出码" 0 "$(run --log "$OUT/empty.log" --out "$OUT/empty")"
+expect "空日志 total" 0 "$(csvval total "$OUT/empty/summary.csv")"
+expect "空日志 unique_ips" 0 "$(csvval unique_ips "$OUT/empty/summary.csv")"
+expect "空日志 5xx" 0 "$(csvval 5xx "$OUT/empty/summary.csv")"
+expect "空日志 CSV peak_hour 为空" "" "$(csvval peak_hour "$OUT/empty/summary.csv")"
+grep -qF '"peak_hour": ""' "$OUT/empty/summary.json" && ok "空日志 JSON peak_hour 为空" || bad "空日志 JSON peak_hour 不为空"
+grep -q '访问高峰时段 | — |' "$OUT/empty/report.md" && ok "空日志 report 高峰显示 —" || bad "空日志 report 高峰未显示 —"
+ec=$(grep -o '<div class="v">[^<]*</div>' "$OUT/empty/report-snapshot.html" 2>/dev/null | sed 's/<[^>]*>//g' | awk '{ printf "%s%s", (NR > 1 ? "|" : ""), $0 }')
+expect "空日志 快照卡片" "0|0|0|—" "$ec"
+grep -q '"hour": "00", "count": 0' "$OUT/empty/summary.json" && ok "空日志 仍保留 24 小时趋势" || bad "空日志 缺少 24 小时趋势"
+
+echo
+echo "== 8. 仅一条 00 点请求：高峰必须是 00 时 =="
+printf '10.9.9.9 - - [01/Dec/2026:00:00:00 +0800] "GET /only HTTP/1.1" 200 12 "-" "curl/8.0"\n' > "$OUT/one.log"
+expect "单条 00 点 退出码" 0 "$(run --log "$OUT/one.log" --out "$OUT/one")"
+expect "单条 00 点 peak_hour" "00" "$(csvval peak_hour "$OUT/one/summary.csv")"
+grep -q '访问高峰时段 | 00时(1次) |' "$OUT/one/report.md" && ok "单条 00 点 report 显示 00时(1次)" || bad "单条 00 点 report 高峰不对"
+grep -qF '"peak_hour": "00"' "$OUT/one/summary.json" && ok "单条 00 点 JSON peak_hour 保持 00（不是 0）" || bad "单条 00 点 JSON peak_hour 不对"
 
 echo
 echo "结果: $PASS 通过, $FAIL 失败"
