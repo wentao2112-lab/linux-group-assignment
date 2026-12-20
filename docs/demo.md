@@ -39,7 +39,11 @@ bash scripts/prepare-offline.sh --check
 git clone -b integration/logops --single-branch ~/logops.bundle ~/logops-stage
 cd ~/logops-stage
 git --no-pager log -7 --oneline
-find . -maxdepth 2 -not -path './.git*' | sort | sed -n '1,52p'
+if command -v tree >/dev/null; then
+  tree -a -L 2 -I '.git|.env|archive|evidence'
+else
+  find . -maxdepth 2 ! -path './.git*' | sort | sed -E 's,^[.]/([^/]+)/,    └─ ,;s,^[.]/,├─ ,'
+fi
 head -n 9 README.md
 ```
 
