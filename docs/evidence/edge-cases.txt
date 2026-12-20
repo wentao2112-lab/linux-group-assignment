@@ -1,0 +1,29 @@
+[21:50:50] 警告: 空日志，计数为 0，无高峰
+[21:51:04] 分析完成：总请求 0，独立 IP 0，5xx 0
+[21:51:04] 报告已生成：/tmp/tmp.OHjvuTqMAE/out/report.md
+[21:51:04] 汇总已生成：/tmp/tmp.OHjvuTqMAE/out/summary.csv
+[21:51:05] 看板数据已生成：/tmp/tmp.OHjvuTqMAE/out/summary.json
+[21:51:05] 离线快照已生成：/tmp/tmp.OHjvuTqMAE/out/report-snapshot.html
+peak_hour,
+  "peak_hour": "",
+[21:51:10] 警告: 跳过 3/5 行异常记录（字段、时间或状态码无效）
+[21:51:26] 分析完成：总请求 2，独立 IP 1，5xx 1
+[21:51:26] 报告已生成：/tmp/tmp.OHjvuTqMAE/out/report.md
+[21:51:27] 汇总已生成：/tmp/tmp.OHjvuTqMAE/out/summary.csv
+[21:51:27] 看板数据已生成：/tmp/tmp.OHjvuTqMAE/out/summary.json
+[21:51:27] 离线快照已生成：/tmp/tmp.OHjvuTqMAE/out/report-snapshot.html
+total,2
+unique_ips,1
+5xx,1
+peak_hour,08
+top_1_url,/a
+[21:51:34] 检测到 .gz 日志，先解压到临时文件
+[21:51:36] 警告: 跳过 3/5 行异常记录（字段、时间或状态码无效）
+[21:51:52] 分析完成：总请求 2，独立 IP 1，5xx 1
+[21:51:53] 报告已生成：/tmp/tmp.OHjvuTqMAE/out/report.md
+[21:51:53] 汇总已生成：/tmp/tmp.OHjvuTqMAE/out/summary.csv
+[21:51:53] 看板数据已生成：/tmp/tmp.OHjvuTqMAE/out/summary.json
+[21:51:54] 离线快照已生成：/tmp/tmp.OHjvuTqMAE/out/report-snapshot.html
+[21:51:58] 警告: 跳过 1/1 行异常记录（字段、时间或状态码无效）
+[21:51:58] 错误: 没有可分析的有效记录，请检查日志格式
+PASS: 空输入、并列峰值、URL 同频、坏行、gzip、全坏保护及缺参

@@ -1,0 +1,7 @@
+Excel version 16.0, rows=56, columns=2
+metric value
+total 100000
+unique_ips 15971
+5xx 1431
+peak_hour 14
+top_1_url /course/linux/index.html

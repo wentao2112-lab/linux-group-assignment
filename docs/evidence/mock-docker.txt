@@ -1,0 +1,17 @@
+错误: 缺少依赖: Docker
+初始化完成: /tmp/tmp.tLSqBvKIMD/.env
+.env 已存在，跳过
+[1/4] 读取部署前服务状态...
+[2/4] 离线启动，跳过构建和拉取。
+[3/4] 启动服务（--no-recreate）...
+[4/4] 等待服务 healthy 并生成报告...
+[13:53:22] 分析完成：总请求 20，独立 IP 5，5xx 3
+[13:53:22] 报告已生成：/tmp/tmp.tLSqBvKIMD/.p02-deploy-output.hmaztN/report.md
+[13:53:22] 汇总已生成：/tmp/tmp.tLSqBvKIMD/.p02-deploy-output.hmaztN/summary.csv
+[13:53:23] 看板数据已生成：/tmp/tmp.tLSqBvKIMD/.p02-deploy-output.hmaztN/summary.json
+[13:53:23] 离线快照已生成：/tmp/tmp.tLSqBvKIMD/.p02-deploy-output.hmaztN/report-snapshot.html
+部署成功
+访问地址: http://127.0.0.1:8080
+compose --project-name linux-group-assignment --project-directory /tmp/tmp.tLSqBvKIMD -f /tmp/tmp.tLSqBvKIMD/compose.yml up -d --no-recreate --no-build --pull never web db
+total,20
+PASS: 缺 Docker、初始化幂等、离线参数和四文件发布（模拟 Docker）
