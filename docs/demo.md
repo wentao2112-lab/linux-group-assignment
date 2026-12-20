@@ -4,16 +4,16 @@
 
 ## 提前十分钟检查环境，不占正式六步
 
-把随附 logops.bundle 放到 Ubuntu 用户家目录。使用专用虚拟机，先在另一份快照彩排。下面命令都用 Bash，默认配置，浏览器也在这台虚拟机上。检查输出，某一步失败就先停下来处理。脚本自己开启严格模式，交互终端不要开 set -e，否则预期的故障会退出会话。
+在专用 Ubuntu 虚拟机中完成准备检查，先在另一份快照彩排。下面命令都用 Bash，默认配置，浏览器也在这台虚拟机上。检查输出，某一步失败就先停下来处理。脚本自己开启严格模式，交互终端不要开 set -e，否则预期的故障会退出会话。
 
 ```bash
 cd ~
 git --version
-git bundle list-heads logops.bundle
+git ls-remote --exit-code --heads https://github.com/wentao2112-lab/linux-group-assignment.git integration/logops
 docker version
 docker compose version
 docker info >/dev/null && echo 'Docker OK'
-command -v awk gzip curl make free timeout
+command -v bash git awk date sort uniq wc gzip curl make free timeout ss
 df -h /; free -h
 docker ps -a --format '{{.Names}}'
 docker volume ls; docker network ls
@@ -23,9 +23,9 @@ docker image inspect nginx:1.27-alpine mariadb:11.4 --format '{{.RepoTags}}'
 ```
 
 - 确认 8080 空闲，无 logops-web、logops-db、logops_net 或 logops_db_data 残留。已有实例就切换干净快照，避免停错服务或复用不匹配的密码。镜像可以留在快照里，容器、卷和演示目录不要预建。
-- 联网准备默认流程可用 `docker pull nginx:1.27-alpine` 和 `docker pull mariadb:11.4`。提前从同版源码在独立准备机执行下列命令，生成断网备用镜像包。拷贝 dist/images 整个目录到演示机家目录。这一步需要真实 Docker，Git 包只包含源码、历史和样本。
+- 联网准备默认流程可用 `docker pull nginx:1.27-alpine` 和 `docker pull mariadb:11.4`。提前从同版源码在独立准备机执行下列命令，生成断网备用镜像包。拷贝 dist/images 整个目录到演示机家目录。这一步需要真实 Docker，Git 仓库只包含源码、历史和固定样本。
 ```bash
-git clone -b integration/logops ~/logops.bundle ~/logops-build
+git clone -b integration/logops --single-branch https://github.com/wentao2112-lab/linux-group-assignment.git ~/logops-build
 cd ~/logops-build
 ./init.sh && make offline
 bash scripts/prepare-offline.sh --check
@@ -36,7 +36,7 @@ bash scripts/prepare-offline.sh --check
 ## ① 00:00–00:50　从克隆开始
 
 ```bash
-git clone -b integration/logops --single-branch ~/logops.bundle ~/logops-stage
+git clone -b integration/logops --single-branch https://github.com/wentao2112-lab/linux-group-assignment.git ~/logops-stage
 cd ~/logops-stage
 git --no-pager log -7 --oneline
 if command -v tree >/dev/null; then
@@ -44,10 +44,10 @@ if command -v tree >/dev/null; then
 else
   find . -maxdepth 2 ! -path './.git*' | sort | sed -E 's,^[.]/([^/]+)/,    └─ ,;s,^[.]/,├─ ,'
 fi
-head -n 9 README.md
+head -n 18 README.md
 ```
 
-“老师好，我是组长朱文涛。先从带提交历史的 Git 包克隆，避免现场依赖网络。这是大家的提交记录。根目录五个脚本是正式入口，tests 下同名文件只用于隔离实验。README 的三条命令完成初始化、部署和巡检。接下来我拆开演示，让每一步都有可以核对的结果。”
+“老师好，我是组长朱文涛。我们直接从 GitHub 克隆 integration/logops 集成分支，从全新目录开始。这是大家的提交记录。根目录五个脚本是正式入口，tests 下同名文件只用于隔离实验。README 的三条命令完成初始化、部署和巡检。接下来我拆开演示，让每一步都有可以核对的结果。”
 
 ## ② 00:50–01:30　连跑两次初始化
 

@@ -10,7 +10,7 @@
 
 在 Ubuntu 22.04、Docker 24、Compose v2.24.7 环境执行。另需 Git、Bash、GNU 常用工具、gzip、curl、free 和 Make。浏览器打开 http://127.0.0.1:8080/dashboard/ 。默认对外地址由 .env 的 ACCESS_HOST、ACCESS_PORT 设置。
 
-**现场六步**请按[计时讲稿](docs/demo.md)从随附 logops.bundle 克隆。上面三条用于快速启动，--sample 仅在缺少默认输入时生成新样本。要复现报告数字，在初始化后执行以下命令，之后使用 ./deploy.sh 。已有真实日志时请换干净目录。
+**现场六步**请按[计时讲稿](docs/demo.md)从 GitHub 克隆 `integration/logops` 分支。上面三条用于快速启动，`--sample` 仅在缺少默认输入时生成新样本。要复现报告数字，在初始化后解压仓库自带的固定十万行样本并执行分析，之后使用 `./deploy.sh`。已有真实日志时请换干净目录。
 
 ```bash
 test ! -e data/logs/access.log && gzip -dc tests/fixtures/access.log.gz > data/logs/access.log
@@ -18,7 +18,7 @@ test ! -e data/logs/access.log && gzip -dc tests/fixtures/access.log.gz > data/l
 ./deploy.sh
 ```
 
-使用随附 Git 包的 integration/logops 分支。远端同名分支可能未同步本地提交，main 只有早期模块。预载两张成品镜像而无构建条件时将部署命令换成 `./deploy.sh --offline`。它禁止构建和拉取，仍等待两个服务健康并实际生成报告。演练前核对镜像与源码版本。
+交付代码统一位于 GitHub 仓库 `integration/logops` 分支（`main` 仅保留早期模块）。预载两张成品镜像而无构建条件时将部署命令换成 `./deploy.sh --offline`。它禁止构建和拉取，仍等待两个服务健康并实际生成报告。演练前核对镜像与源码版本。
 
 ## 环境与数据
 
