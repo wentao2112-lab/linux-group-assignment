@@ -245,12 +245,18 @@ reports=(report.md summary.csv report-snapshot.html summary.json)
 publish_reports() {
     local stage file target prev restore_failed=0
     local -a published=()
-    mkdir -p -- "$resolved_report_dir" || return 1
+    # 默认 out 由非 root Web 容器只读挂载；不修改现有目录或自定义路径权限。
+    local -a public_mode=()
+    if [[ $resolved_report_dir == "$SCRIPT_DIR/out" ]]; then
+        public_mode=(-m 755)
+    fi
+    mkdir -p "${public_mode[@]}" -- "$resolved_report_dir" || return 1
     stage=$(mktemp -d "$resolved_report_dir/.publish.XXXXXX") || return 1
     for file in "${reports[@]}"; do
         target="$resolved_report_dir/$file"
         if [[ -L $target || ( -e $target && ! -f $target ) ]] ||
            ! cp -- "$temp_output/$file" "$stage/$file" ||
+           { (( ${#public_mode[@]} )) && ! chmod 644 "$stage/$file"; } ||
            { [[ -f $target ]] && ! cp -p -- "$target" "$stage/old-$file"; }; then
             printf '无法准备报告 %s\n' "$target" >&2
             rm -rf -- "$stage"
