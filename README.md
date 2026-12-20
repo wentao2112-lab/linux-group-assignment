@@ -69,7 +69,7 @@ make health                           # 查看两个容器的健康状态
 
 ## 组长交付与抽查
 
-[课程设计报告](docs/submission/LogOps课程设计报告.docx) · [设计讲解及演讲者备注](docs/submission/LogOps设计讲解.pptx) · [固定样本](tests/fixtures/access.log.gz)
+[48 页课程设计报告](docs/submission/LogOps课程设计报告.docx) · [22 张 SVG 图源](docs/submission/figures/) · [设计讲解及演讲者备注](docs/submission/LogOps设计讲解.pptx) · [固定样本](tests/fixtures/access.log.gz)
 
 - [六步命令与讲稿](docs/demo.md) · [四周源码、复验命令和 7.3 问答](docs/weeks.md) · [验收证据](docs/acceptance.md)
 - [组长交接、风险和互评](docs/leader.md) · [八节设计说明](docs/design-report.md)。docs 下编号 00–11 的文档及早期 Word 手册保留模块阶段的原始记录。
