@@ -7,7 +7,7 @@
 #   nginx 的访问日志走 stdout（12-Factor + 让 json-file 驱动做 size 轮转），
 #   所以容器**不会**在 data/logs 里写 access.log。
 #   analyze.sh 的入参 LOG_PATH 默认就是 data/logs/access.log ——
-#   没人投放这个文件时，deploy.sh 会在「分析阶段」失败并回滚。
+#   没人投放这个文件时，deploy.sh 会在日志预检时退出。
 #   这个脚本把「准备 10 万行样例日志」变成一个可重复执行的命令，消除该失败模式。
 #
 # 用法：
@@ -39,7 +39,7 @@ usage() {
   -n, --lines <N>   生成行数（默认 100000）
   -d, --days <N>    时间跨度天数（默认 7，日志时间分布在这 N 天内）
   -o, --out <文件>  输出路径（默认 data/logs/access.log）
-  -s, --seed <N>    随机种子（默认 20261130，同种子同输出，便于复现）
+  -s, --seed <N>    随机种子（默认 20261130，日期与 awk 实现会影响结果）
   -f, --force       目标已存在时覆盖
   -h, --help        显示本帮助
 
@@ -87,7 +87,7 @@ TODAY_EPOCH=$(date -d "$(date +%F) 00:00:00" +%s 2>/dev/null || date +%s)
 # 不保证有 strftime），这里用 GNU date 预生成 DAYS 个 "DD/Mon/YYYY" 字符串。
 DATE_TABLE=""
 for ((i = 0; i < DAYS; i++)); do
-    d=$(date -d "-${i} day" '+%d/%b/%Y')
+    d=$(LC_ALL=C date -d "-${i} day" '+%d/%b/%Y')
     DATE_TABLE="${DATE_TABLE:+$DATE_TABLE,}$d"
 done
 
@@ -155,7 +155,7 @@ BEGIN {
         ss  = int(rand() * 60)
         ts  = base - day * 86400 + hh * 3600 + mi * 60 + ss
 
-        # IP 池：约 2000 个不同地址（让「独立 IP」指标有意义）
+        # IP 池：最多 16000 个不同地址（让「独立 IP」指标有意义）
         ip = sprintf("10.%d.%d.%d", int(rand()*4), int(rand()*16), int(rand()*250) + 1)
 
         bytes = int(rand() * 48000) + 200

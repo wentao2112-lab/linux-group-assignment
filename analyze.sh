@@ -8,6 +8,7 @@
 # 退出码：0 成功；1 运行期错误（文件不存在/解压失败）；2 用法错误（缺参/未知参数）
 #
 set -euo pipefail
+export LC_ALL=C
 
 PROG=${0##*/}
 LOG=""
@@ -43,13 +44,13 @@ EOF
 # ---------- 参数解析 ----------
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --log)      [[ $# -ge 2 ]] || { log "--log 需要一个文件路径"; usage; exit 2; }
+    --log)      [[ $# -ge 2 && $2 != --* ]] || { log "--log 需要一个文件路径"; usage; exit 2; }
                 LOG=$2; shift 2 ;;
     --log=*)    LOG=${1#*=}; shift ;;
-    --top)      [[ $# -ge 2 ]] || { log "--top 需要一个数字"; usage; exit 2; }
+    --top)      [[ $# -ge 2 && $2 != --* ]] || { log "--top 需要一个数字"; usage; exit 2; }
                 TOP=$2; shift 2 ;;
     --top=*)    TOP=${1#*=}; shift ;;
-    --out)      [[ $# -ge 2 ]] || { log "--out 需要一个目录路径"; usage; exit 2; }
+    --out)      [[ $# -ge 2 && $2 != --* ]] || { log "--out 需要一个目录路径"; usage; exit 2; }
                 OUT=$2; shift 2 ;;
     --out=*)    OUT=${1#*=}; shift ;;
     -h|--help)  usage; exit 0 ;;
@@ -66,6 +67,7 @@ fi
 
 if [[ ! $TOP =~ ^[1-9][0-9]*$ ]]; then
   log "--top 必须是大于 0 的整数，收到: $TOP"
+  usage >&2
   exit 2
 fi
 
@@ -96,7 +98,7 @@ mkdir -p "$OUT"
 OUT=${OUT%/}
 
 TMP=$(mktemp) || die "无法创建临时文件"
-trap 'rm -f "$TMP"' EXIT
+trap 'rm -f "$TMP" "$TMP.valid"' EXIT
 
 # 统一输入：.gz 先解压；顺带去掉 CRLF 的 \r，避免 $9 变成 "200\r" 导致正则失配
 if [[ $LOG == *.gz ]]; then
@@ -106,30 +108,29 @@ else
   tr -d '\r' < "$LOG" | awk 'NF' > "$TMP" || die "读取失败: $LOG"
 fi
 
-LINES=$(awk 'END{print NR+0}' "$TMP")
-if [[ $LINES -eq 0 ]]; then
-  log "警告: 日志内容为空，所有指标将输出 0"
-else
-  # 格式自检：nginx combined 的第 9 列必须是 3 位数字状态码。
-  # 若过半的行对不上，多半是队友换了 log_format，此时指标会悄悄全错，必须喊出来。
-  read -r PARSED BAD <<< "$(awk '
-    NF { c++; if ($9 !~ /^[0-9][0-9][0-9]$/) b++ }
-    END { printf "%d %d\n", c+0, b+0 }' "$TMP")"
-  if [[ $PARSED -gt 0 && $((BAD * 2)) -gt $PARSED ]]; then
-    log "警告: $BAD/$PARSED 行不符合 nginx combined 格式（第 9 列不是状态码）"
-    log "      请确认 web 容器的 log_format 与 conf/ 中的配置一致，否则指标不可信"
-  fi
+# 六类指标使用同一批有效行。空白不计，非空坏行计数后剔除。
+INPUT_COUNT=$(awk 'END{print NR+0}' "$TMP")
+awk 'NF >= 9 && $9 ~ /^[1-5][0-9][0-9]$/ &&
+     $4 ~ /^\[[^:]+:([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/ {print}' \
+    "$TMP" > "$TMP.valid" || die "无法校验输入"
+mv -- "$TMP.valid" "$TMP"
+TOTAL=$(awk 'END{print NR+0}' "$TMP")
+BAD=$((INPUT_COUNT - TOTAL))
+if (( BAD )); then
+  log "警告: 跳过 $BAD/$INPUT_COUNT 行异常记录（字段、时间或状态码无效）" >&2
+  (( TOTAL )) || die "没有可分析的有效记录，请检查日志格式"
+fi
+if (( TOTAL == 0 )); then
+  log "警告: 空日志，计数为 0，无高峰"
 fi
 
-# ---------- 指标计算 ----------
-# nginx combined: $1 客户端IP  $4 [时间  $7 URL  $9 状态码
-TOTAL=$(awk 'END{print NR+0}' "$TMP")
+# nginx combined: $1 客户端 IP  $4 时间  $7 URL  $9 状态码
 IPS=$(awk '!seen[$1]++{c++} END{print c+0}' "$TMP")
 FIVEXX=$(awk '$9 ~ /^5/{c++} END{print c+0}' "$TMP")
 
 # 读完整个排序结果，避免 head 提前退出导致 pipefail 将大日志误判为失败。
 TOP_LIST=$(awk '{u[$7]++} END{for (k in u) printf "%d\t%s\n", u[k], k}' "$TMP" \
-             | sort -rn -k1,1 -k2,2 \
+             | sort -k1,1nr -k2,2 \
              | awk -v limit="$TOP" 'NR<=limit')
 
 STATUS_LIST=$(awk '{c[$9]++} END{for (k in c) printf "%d\t%s\n", c[k], k}' "$TMP" \
@@ -149,15 +150,20 @@ HOUR_LIST=$(awk '
   END { for (i = 0; i < 24; i++) { k = sprintf("%02d", i); printf "%s\t%d\n", k, c[k]+0 } }
 ' "$TMP")
 
-PEAK_LINE=$(printf '%s\n' "$HOUR_LIST" | sort -rn -k2,2 | awk 'NR==1')
+PEAK_LINE=$(printf '%s\n' "$HOUR_LIST" | sort -k2,2nr -k1,1 | awk 'NR==1')
 PEAK_HOUR_NUM=$(printf '%s' "$PEAK_LINE" | cut -f1)
 PEAK_HOUR=$(printf '%s' "$PEAK_LINE" | awk -F'\t' '{printf "%s时(%d次)", $1, $2}')
+
+if (( TOTAL == 0 )); then
+  PEAK_HOUR_NUM=""
+  PEAK_HOUR="无数据"
+fi
 
 # ---------- report.md ----------
 {
   printf '# 访问日志分析报告\n\n'
   printf -- '- 日志文件：`%s`\n' "$LOG"
-  printf -- '- 总行数：%d\n' "$LINES"
+  printf -- '- 非空行数：%d，跳过异常行：%d\n' "$INPUT_COUNT" "$BAD"
   printf -- '- 离线快照：`report-snapshot.html`（同目录，双击可看，无需服务器）\n'
   printf -- '- TOP N：%d\n\n' "$TOP"
 
