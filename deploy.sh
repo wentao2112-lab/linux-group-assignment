@@ -295,6 +295,16 @@ up_flags=(--no-recreate)
 if (( offline )); then
     printf '[2/4] 离线启动，跳过构建和拉取。\n'
     up_flags+=(--no-build --pull never)
+    # prepare-offline.sh 导出的是不带镜像站前缀的 MariaDB 镜像。
+    # 优先使用已配置的本地镜像，只有缺失且离线包已导入时才回退。
+    if [[ -n ${IMAGE_REGISTRY:-} && " $DEPLOY_SERVICES " == *" db "* ]]; then
+        db_image="mariadb:${DB_IMAGE_TAG:-11.4}"
+        if ! docker image inspect "${IMAGE_REGISTRY}${db_image}" >/dev/null 2>&1 &&
+            docker image inspect "$db_image" >/dev/null 2>&1; then
+            printf '离线部署：使用本地镜像 %s（仅本次忽略镜像站前缀）。\n' "$db_image"
+            export IMAGE_REGISTRY=''
+        fi
+    fi
 else
     printf '[2/4] 构建 Compose 服务...\n'
 fi
