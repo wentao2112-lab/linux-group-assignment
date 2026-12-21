@@ -24,6 +24,16 @@ test ! -e data/logs/access.log && gzip -dc tests/fixtures/access.log.gz > data/l
 
 不要在多套实例间混用固定容器名、网络和数据库卷。旧卷已按原密码初始化，重复使用时须保留配套 .env。原实例与新克隆请分开使用虚拟机。日常一键演示也可用 `make demo`。
 
+遇到「`docker ps` 能看到容器、`docker compose ps` 看不到」时，通常是同名容器属于另一个 Compose 项目（比如在另一份克隆或别的项目名下部署过）。`compose.yml` 固定了 `container_name`，两个项目不能共用同名容器；数据在命名卷和宿主目录里，删容器不会丢：
+
+```bash
+docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' logops-db   # 看它属于哪个项目
+docker rm -f logops-web logops-db                                                     # 或回原目录执行：docker compose -p <旧项目名> down
+cd ~/logops && ./deploy.sh
+```
+
+`./deploy.sh` 会在启动前检查这种同名冲突并给出提示，`./backup.sh` 找不到 db 时也会说明容器属于哪个项目，而不只是报「db 服务未运行」。
+
 - **演示数据**　`--sample` 仅在默认的 `data/logs/access.log` 不存在时生成 10 万行样例。已有文件即使为空也会保留。也可提前运行 `make sample-logs` 单独准备样例。
 - **真实数据**　先把访问日志放到 `.env` 的 `LOG_PATH`，再执行 `./deploy.sh`。容器把自身访问记录写到标准输出，浏览看板不会改写输入日志。
 - **配置**　首次初始化生成随机数据库密码。再次执行会校验并保留 `.env`，请勿提交本机配置。修改端口等配置后，普通部署的 `--no-recreate` 不会重建已有容器。需要应用新端口时可执行 `docker compose up -d web`，期间 Web 服务会短暂重启。

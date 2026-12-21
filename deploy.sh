@@ -288,6 +288,35 @@ publish_reports() {
     rm -rf -- "$stage"
 }
 
+# ---- 同名容器冲突预检 --------------------------------------------------------
+# compose.yml 里各服务写死了 container_name（logops-web / logops-db）。
+# 如果同名容器属于另一个 Compose 项目（例如在另一份克隆目录里部署过、或项目名不同），
+# Compose 只会报 "container name ... is already in use"；这里提前说明并给出修复办法。
+# 数据库在命名卷里、报告/日志在宿主目录，删容器不会丢数据。
+check_foreign_containers() {
+    local names name proj
+    names=$(sed -n 's/^[[:space:]]*container_name:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$resolved_compose_file")
+    while IFS= read -r name; do
+        [[ -n $name ]] || continue
+        proj=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$name" 2>/dev/null) || continue
+        [[ $proj == "$COMPOSE_PROJECT_NAME" ]] && continue
+        if [[ -z $proj ]]; then
+            printf '发现同名容器 %s，但它不是由 Compose 创建（没有 compose 项目标签）。\n' "$name" >&2
+        else
+            printf '发现同名容器 %s 属于另一个 Compose 项目 "%s"（当前项目 "%s"）。\n' "$name" "$proj" "$COMPOSE_PROJECT_NAME" >&2
+        fi
+        printf 'compose.yml 固定了 container_name，两个 Compose 项目不能共用同一个容器名。\n' >&2
+        printf '数据不会丢（数据库在命名卷 logops_db_data，报告和日志在宿主目录），清理旧容器后重试：\n' >&2
+        printf '  docker rm -f logops-web logops-db\n  ./deploy.sh\n' >&2
+        printf '或者回到创建它的目录按旧项目名停掉：docker compose -p %s down\n' "${proj:-<旧项目名>}" >&2
+        return 1
+    done <<< "$names"
+    return 0
+}
+
+printf '[0/4] 检查同名容器是否属于其它 Compose 项目...\n'
+check_foreign_containers || exit 1
+
 printf '[1/4] 读取部署前服务状态...\n'
 snapshot_before || exit 1
 

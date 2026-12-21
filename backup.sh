@@ -242,22 +242,49 @@ assert_secret() {
     fi
 }
 
-# docker compose 的薄封装：cwd 已在仓库根，compose.yml 自动被发现
-# 与 deploy.sh / Makefile 用同一套标志，保证操作的是同一个 Compose 项目
+# docker compose 的薄封装：与 deploy.sh / Makefile / check.sh 用同一套标志
+# （项目名 + 项目目录 + 绝对 compose 文件路径），保证操作的是同一个 Compose 项目。
 dc() {
     local args=()
     local pn cf
     pn=$(env_get COMPOSE_PROJECT_NAME 2>/dev/null || true)
     cf=$(env_get COMPOSE_FILE 2>/dev/null || true)
     [[ -n $pn ]] && args+=(--project-name "$pn")
-    [[ -n $cf ]] && args+=(-f "$cf")
+    if [[ -n $cf ]]; then
+        [[ $cf = /* ]] || cf="$SCRIPT_DIR/$cf"
+        args+=(--project-directory "$SCRIPT_DIR" -f "$cf")
+    fi
     docker compose "${args[@]}" "$@"
+}
+
+# 容器在跑但 `compose ps` 看不到时，给出可执行的诊断：
+#   · 容器属于另一个 Compose 项目（compose.yml 固定了 container_name，不能共用）；
+#   · 容器不是由 Compose 创建（没有项目标签）；
+#   · 同一个项目但容器只是没起来（提示状态与启动命令）。
+diagnose_stack_not_visible() {
+    local container=$1 state proj expecting
+    state=$(docker inspect -f '{{.State.Status}}' "$container" 2>/dev/null || true)
+    [[ -n $state ]] || return 0
+    proj=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$container" 2>/dev/null || true)
+    expecting=$(env_get COMPOSE_PROJECT_NAME)
+    if [[ -n $proj && $proj == "$expecting" ]]; then
+        [[ $state == running ]] || warn "容器 $container 状态为 $state（不是 running）。可执行 docker compose up -d，或 ./deploy.sh。"
+        return 0
+    fi
+    if [[ -z $proj ]]; then
+        warn "容器 $container 状态为 $state，但不是由 Compose 创建（没有 compose 项目标签）。"
+    else
+        warn "容器 $container 在运行（$state），但属于 Compose 项目 '$proj'，而 .env 配置的项目是 '$expecting'。"
+    fi
+    warn "修复：docker rm -f logops-web logops-db（数据在命名卷 logops_db_data 与宿主目录，不会丢）后重新 ./deploy.sh"
+    warn "      或回到创建它的目录按旧项目名停掉：docker compose -p ${proj:-<旧项目名>} down"
 }
 
 need_stack_running() {
     local services
     services=$(dc ps --status running --services 2>/dev/null || true)
     if ! grep -qx 'db' <<< "$services"; then
+        diagnose_stack_not_visible logops-db
         die 1 "db 服务未运行。先执行 docker compose up -d（或 ./deploy.sh）后重试"
     fi
 }
