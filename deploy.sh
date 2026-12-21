@@ -7,11 +7,13 @@ ENV_FILE="$SCRIPT_DIR/.env"
 
 usage() {
     cat <<'EOF'
-用法: ./deploy.sh [--help]
+用法: ./deploy.sh [--sample | --offline | --help]
+--offline 使用已导入的镜像，不构建、不拉取。请先准备输入日志。
+--sample 仅在默认日志不存在时生成 10 万行演示数据，已有文件保持不变。
 
 按 Compose 配置执行 build → up --no-recreate → 等待指定服务 healthy →
-调用 analyze.sh --log --top --out，并在失败时只清理本次新增容器。
-正式报告为 report.md 和 summary.csv。
+调用 analyze.sh --log --top --out，并在失败时只回滚本次新增或启动的容器。
+同时发布 Markdown、CSV、看板 JSON 和离线 HTML。
 EOF
 }
 
@@ -22,18 +24,17 @@ fail() {
     exit "$code"
 }
 
-while (($# > 0)); do
+sample=0
+offline=0
+if (( $# > 1 )); then usage >&2; exit 2; fi
+if (( $# == 1 )); then
     case "$1" in
-        --help|-h)
-            usage
-            exit 0
-            ;;
-        *)
-            usage >&2
-            fail "不支持的参数: $1" 2
-            ;;
+        --help|-h) usage; exit 0 ;;
+        --sample) sample=1 ;;
+        --offline) offline=1 ;;
+        *) usage >&2; fail "不支持的参数: $1" 2 ;;
     esac
-done
+fi
 
 [[ -f "$ENV_FILE" ]] || fail "找不到 .env，请先运行 $SCRIPT_DIR/init.sh" 1
 
@@ -44,7 +45,7 @@ load_env() {
         trimmed="${line#"${line%%[![:space:]]*}"}"
         [[ -z "$trimmed" || "${trimmed:0:1}" == '#' ]] && continue
         if [[ ! "$trimmed" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
-            fail ".env 包含不支持的配置行: $line" 2
+            fail ".env 配置格式错误，请使用 KEY=VALUE" 2
         fi
         key=${BASH_REMATCH[1]}
         value=${BASH_REMATCH[2]}
@@ -121,7 +122,19 @@ health_services_value=${HEALTH_SERVICES:-$DEPLOY_SERVICES}
 [[ "$health_timeout" =~ ^[1-9][0-9]*$ ]] || fail 'HEALTH_TIMEOUT_SECONDS 必须是正整数' 2
 [[ "$health_interval" =~ ^[1-9][0-9]*$ ]] || fail 'HEALTH_INTERVAL_SECONDS 必须是正整数' 2
 [[ "$TOP_N" =~ ^[1-9][0-9]*$ ]] || fail 'TOP_N 必须是正整数' 2
-[[ "$ACCESS_PORT" =~ ^[0-9]+$ ]] || fail 'ACCESS_PORT 必须是数字' 2
+if [[ ! $ACCESS_PORT =~ ^[0-9]{1,5}$ ]] || (( 10#$ACCESS_PORT < 1 || 10#$ACCESS_PORT > 65535 )); then
+    fail 'ACCESS_PORT 必须为 1 到 65535 的整数' 2
+fi
+[[ $access_host != 0.0.0.0 ]] || access_host=127.0.0.1
+
+# 先检查输入，避免启动后才发现缺少日志。演示数据仅在用户明确选择时生成。
+if (( sample )) && [[ ! -e $resolved_log_path && ! -L $resolved_log_path ]]; then
+    [[ $resolved_log_path == "$SCRIPT_DIR/data/logs/access.log" ]] ||
+        fail '--sample 仅支持默认日志路径，请自行准备自定义日志'
+    bash "$SCRIPT_DIR/scripts/gen-sample-logs.sh" || fail '无法生成演示日志'
+fi
+[[ -f $resolved_log_path && -r $resolved_log_path ]] ||
+    fail "日志不存在或不可读: $resolved_log_path。请准备日志，演示可用 ./deploy.sh --sample"
 
 IFS=' ' read -r -a deploy_services <<< "$DEPLOY_SERVICES"
 IFS=' ' read -r -a health_services <<< "$health_services_value"
@@ -230,49 +243,79 @@ rollback() {
     return "$failed"
 }
 
+# 最后更新看板使用的 JSON。先备份全部旧文件，失败时只撤销已发布的文件。
+reports=(report.md summary.csv report-snapshot.html summary.json)
 publish_reports() {
-    local stage backup report_path summary_path had_report=0 had_summary=0
-    mkdir -p -- "$resolved_report_dir" || return 1
-    report_path="$resolved_report_dir/report.md"
-    summary_path="$resolved_report_dir/summary.csv"
-    stage=$(mktemp -d "$resolved_report_dir/.p02-report-stage.XXXXXX") || return 1
-    backup=$(mktemp -d "$resolved_report_dir/.p02-report-backup.XXXXXX") || {
-        rm -rf -- "$stage"
-        return 1
-    }
-
-    cp -- "$temp_output/report.md" "$stage/report.md" || { rm -rf -- "$stage" "$backup"; return 1; }
-    cp -- "$temp_output/summary.csv" "$stage/summary.csv" || { rm -rf -- "$stage" "$backup"; return 1; }
-    if [[ -f "$report_path" ]]; then cp -- "$report_path" "$backup/report.md" || { rm -rf -- "$stage" "$backup"; return 1; }; had_report=1; fi
-    if [[ -f "$summary_path" ]]; then cp -- "$summary_path" "$backup/summary.csv" || { rm -rf -- "$stage" "$backup"; return 1; }; had_summary=1; fi
-
-    if ! mv -- "$stage/report.md" "$report_path" || ! mv -- "$stage/summary.csv" "$summary_path"; then
-        local restore_failed=0
-        if ((had_report)); then cp -- "$backup/report.md" "$report_path" || restore_failed=1; else rm -f -- "$report_path" || restore_failed=1; fi
-        if ((had_summary)); then cp -- "$backup/summary.csv" "$summary_path" || restore_failed=1; else rm -f -- "$summary_path" || restore_failed=1; fi
-        if ((restore_failed)); then
-            printf '报告恢复失败：report.md 或 summary.csv 可能处于不一致状态；已保留备份目录: %s\n' "$backup" >&2
-            printf '未删除临时发布目录: %s\n' "$stage" >&2
+    local stage file target prev restore_failed=0
+    local -a published=()
+    # 默认 out 由非 root Web 容器只读挂载；不修改现有目录或自定义路径权限。
+    local -a public_mode=()
+    if [[ $resolved_report_dir == "$SCRIPT_DIR/out" ]]; then
+        public_mode=(-m 755)
+    fi
+    mkdir -p "${public_mode[@]}" -- "$resolved_report_dir" || return 1
+    stage=$(mktemp -d "$resolved_report_dir/.publish.XXXXXX") || return 1
+    for file in "${reports[@]}"; do
+        target="$resolved_report_dir/$file"
+        if [[ -L $target || ( -e $target && ! -f $target ) ]] ||
+           ! cp -- "$temp_output/$file" "$stage/$file" ||
+           { (( ${#public_mode[@]} )) && ! chmod 644 "$stage/$file"; } ||
+           { [[ -f $target ]] && ! cp -p -- "$target" "$stage/old-$file"; }; then
+            printf '无法准备报告 %s\n' "$target" >&2
+            rm -rf -- "$stage"
             return 1
         fi
-        rm -rf -- "$stage" "$backup"
-        return 1
-    fi
-    rm -rf -- "$stage" "$backup"
+    done
+    for file in "${reports[@]}"; do
+        if ! mv -T -- "$stage/$file" "$resolved_report_dir/$file"; then
+            for prev in "${published[@]}"; do
+                target="$resolved_report_dir/$prev"
+                if [[ -f $stage/old-$prev ]]; then
+                    mv -T -- "$stage/old-$prev" "$target" || restore_failed=1
+                else
+                    rm -f -- "$target" || restore_failed=1
+                fi
+            done
+            if (( restore_failed )); then
+                printf '恢复未完成，已保留备份: %s\n' "$stage" >&2
+            else
+                rm -rf -- "$stage"
+            fi
+            return 1
+        fi
+        published+=("$file")
+    done
+    rm -rf -- "$stage"
 }
 
 printf '[1/4] 读取部署前服务状态...\n'
 snapshot_before || exit 1
 
-printf '[2/4] 构建 Compose 服务...\n'
-if ! "${compose[@]}" build "${deploy_services[@]}"; then
+up_flags=(--no-recreate)
+if (( offline )); then
+    printf '[2/4] 离线启动，跳过构建和拉取。\n'
+    up_flags+=(--no-build --pull never)
+    # prepare-offline.sh 导出的是不带镜像站前缀的 MariaDB 镜像。
+    # 优先使用已配置的本地镜像，只有缺失且离线包已导入时才回退。
+    if [[ -n ${IMAGE_REGISTRY:-} && " $DEPLOY_SERVICES " == *" db "* ]]; then
+        db_image="mariadb:${DB_IMAGE_TAG:-11.4}"
+        if ! docker image inspect "${IMAGE_REGISTRY}${db_image}" >/dev/null 2>&1 &&
+            docker image inspect "$db_image" >/dev/null 2>&1; then
+            printf '离线部署：使用本地镜像 %s（仅本次忽略镜像站前缀）。\n' "$db_image"
+            export IMAGE_REGISTRY=''
+        fi
+    fi
+else
+    printf '[2/4] 构建 Compose 服务...\n'
+fi
+if (( ! offline )) && ! "${compose[@]}" build "${deploy_services[@]}"; then
     printf '部署失败：构建阶段失败；部署前服务状态未改变。\n' >&2
     exit 1
 fi
 
 printf '[3/4] 启动服务（--no-recreate）...\n'
 up_rc=0
-if "${compose[@]}" up -d --no-recreate "${deploy_services[@]}"; then
+if "${compose[@]}" up -d "${up_flags[@]}" "${deploy_services[@]}"; then
     up_rc=0
 else
     up_rc=$?
@@ -362,20 +405,22 @@ if ! temp_output=$(mktemp -d "$SCRIPT_DIR/.p02-deploy-output.XXXXXX"); then
     exit 1
 fi
 if ! bash "$resolved_analyze_script" --log "$resolved_log_path" --top "$TOP_N" --out "$temp_output"; then
-    printf '部署失败：分析阶段失败；已有 report.md 和 summary.csv 保持不变。\n' >&2
+    printf '部署失败：分析阶段失败；已有报告保持不变。\n' >&2
     rollback || true
     rm -rf -- "$temp_output"
     exit 1
 fi
-if [[ ! -f "$temp_output/report.md" || ! -f "$temp_output/summary.csv" ]]; then
-    printf '部署失败：分析未生成 report.md 和 summary.csv；已有报告保持不变。\n' >&2
-    rollback || true
-    rm -rf -- "$temp_output"
-    exit 1
-fi
+for file in "${reports[@]}"; do
+    if [[ ! -s $temp_output/$file ]]; then
+        printf '部署失败：分析未生成有效的 %s，已有报告保持不变。\n' "$file" >&2
+        rollback || true
+        rm -rf -- "$temp_output"
+        exit 1
+    fi
+done
 
 if ! publish_reports; then
-    printf '部署失败：正式报告发布失败；已有报告已恢复或未被替换。\n' >&2
+    printf '部署失败：报告发布失败，请检查上方错误。\n' >&2
     rollback || true
     rm -rf -- "$temp_output"
     exit 1

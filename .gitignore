@@ -1,0 +1,27 @@
+# ---------- 本机配置与密钥（绝不入库） ----------
+.env
+.env.tmp.*
+.env.*
+!.env.example
+
+# ---------- 运行时产物 ----------
+/alert.log
+/cron_run.log
+/.p02-deploy-output.*/
+out/*
+!out/.gitkeep
+out/build-logs/
+out/verify/
+out/drill/
+data/logs/*
+!data/logs/.gitkeep
+backups/
+dist/
+*.tar.gz
+
+# ---------- 编辑器 / 系统 ----------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
