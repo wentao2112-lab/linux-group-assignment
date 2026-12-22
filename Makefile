@@ -134,6 +134,12 @@ drill: ## 备份恢复演练（生成 docs/03-备份恢复演练记录.md）
 rotate: ## 验证日志按天轮转 + 7 天保留
 	cd "$(ROOT)" && bash ./tests/verify-log-rotation.sh
 
+archive-logs: ## 归档 web/db 容器日志并清理过期归档（7 天）
+	cd "$(ROOT)" && bash ./scripts/archive-container-logs.sh
+
+verify-archive: ## 验证容器日志归档与 7 天边界（临时目录，不需要 Docker）
+	cd "$(ROOT)" && bash ./tests/verify-container-log-archive.sh
+
 offline: ## 导出离线镜像包到 dist/images/
 	cd "$(ROOT)" && bash ./scripts/prepare-offline.sh
 
